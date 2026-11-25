@@ -1872,21 +1872,5 @@ namespace WzComparerR2.MapRender
                     break;
             }
         }
-
-        private void PlaySoundEff(string path)
-        {
-            Music soundEff = LoadSoundEff(path);
-            if (soundEff != null)
-            {
-                soundEff.Volume = bgm?.Volume ?? 1;
-                soundEff.Play();
-                soundEff.soundEffDispose();
-            }
-        }
-
-        private void LoadSceneItemResource(SceneItem item)
-        {
-            this.mapData.LoadResource(resLoader, item);
-        }
     }
 }
