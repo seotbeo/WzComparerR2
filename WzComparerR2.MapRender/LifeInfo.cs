@@ -33,6 +33,7 @@ namespace WzComparerR2.MapRender
         public ElemAttr elemAttr;
         public bool undead;
         public bool boss;
+        public bool noFlip;
         public List<int> Revive { get; private set; }
 
         public struct ElemAttr
@@ -88,6 +89,7 @@ namespace WzComparerR2.MapRender
                         case "exp": lifeInfo.exp = node.GetValueEx<int>(0); break;
                         case "undead": lifeInfo.undead = node.GetValueEx<int>(0) != 0; break;
                         case "boss": lifeInfo.boss = node.GetValueEx<int>(0) != 0; break;
+                        case "noFlip": lifeInfo.noFlip = node.GetValueEx<int>(0) != 0; break;
                         case "elemAttr":
                             string elem = node.GetValueEx<string>(string.Empty);
                             for (int i = 0; i < elem.Length; i += 2)

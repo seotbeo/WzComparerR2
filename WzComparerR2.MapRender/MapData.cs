@@ -891,7 +891,7 @@ namespace WzComparerR2.MapRender
                     if (mobNode != null)
                     {
                         life.LifeInfo = LifeInfo.CreateFromNode(mobNode);
-                        life.Controller.SetSpeed(life.LifeInfo.speed, life.LifeInfo.flySpeed, life.LifeInfo.chaseSpeed);
+                        life.Controller.SetLifeInfo(life.LifeInfo);
                     }
 
                     //获取link

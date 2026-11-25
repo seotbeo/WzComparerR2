@@ -136,6 +136,8 @@ namespace WzComparerR2.MapRender
         private int chaseSpeed;
         private float slipSpeed;
 
+        private bool noFlip;
+
         private bool hasMoveMotion;
         private bool hasJumpMotion;
         private bool hasFlyMotion;
@@ -162,7 +164,7 @@ namespace WzComparerR2.MapRender
         public bool PlayRegenMotion { get; }
         public bool PlayRegenSound { get; set; } = true;
         public bool PlayDieSound { get; set; } = true;
-        public bool FlipX => this.MovementEnabled && !this.Fixed ? this._flipX : this.baseFlipX;
+        public bool FlipX => this.noFlip ? false : (this.MovementEnabled && !this.Fixed ? this._flipX : this.baseFlipX);
         public bool MovementEnabled { get; private set; }
         public bool DownJumpEnabled { get; set; } = false;
         public bool SwimEnabled { get; set; }
@@ -230,13 +232,14 @@ namespace WzComparerR2.MapRender
             this.inited |= InitState.AnimationList;
         }
 
-        public void SetSpeed(int speed, int flySpeed, int chaseSpeed)
+        public void SetLifeInfo(LifeInfo info)
         {
-            this.speed = Math.Min((int)(SpeedBase * (100f + speed) / 100f), 300);
-            this.slipSpeed = Math.Min((int)(Slip_SpeedBase * (100f + speed) / 100f), 300);
-            this.flySpeed = (int)(Fly_SpeedBase * (100f + flySpeed) / 100f);
-            this.chaseSpeed = Math.Min((int)(SpeedBase * (100f + chaseSpeed) / 100f), 300);
-            this.inited |= InitState.Speed;
+            this.noFlip = info.noFlip;
+            this.speed = Math.Min((int)(SpeedBase * (100f + info.speed) / 100f), 300);
+            this.slipSpeed = Math.Min((int)(Slip_SpeedBase * (100f + info.speed) / 100f), 300);
+            this.flySpeed = (int)(Fly_SpeedBase * (100f + info.flySpeed) / 100f);
+            this.chaseSpeed = Math.Min((int)(SpeedBase * (100f + info.chaseSpeed) / 100f), 300);
+            this.inited |= InitState.LifeInfo;
         }
 
         public void InitFlyState()
@@ -1875,9 +1878,9 @@ namespace WzComparerR2.MapRender
             None = 0,
             Random = 1,
             AnimationList = 1 << 1,
-            Speed = 1 << 2,
+            LifeInfo = 1 << 2,
             FlyState = 1 << 3,
-            All = Random | AnimationList | Speed | FlyState,
+            All = Random | AnimationList | LifeInfo | FlyState,
         }
         #endregion
     }
