@@ -1177,6 +1177,12 @@ namespace WzComparerR2.MapRender
                         }
                         else if (int.TryParse(si, out int mobID))
                         {
+                            int count = 1;
+                            var countOption = cp.GetOption("Count");
+                            if (countOption.Count > 0 && int.TryParse(countOption[0], out int tc))
+                            {
+                                count = MathHelper.Clamp(tc, 1, 25000);
+                            }
                             int x, y;
                             if (!int.TryParse(sx, out x) || !int.TryParse(sy, out y))
                             {
@@ -1197,9 +1203,9 @@ namespace WzComparerR2.MapRender
                                 this.StringLinker.StringMob.TryGetValue(mobID, out sr);
                                 mobName = sr?.Name ?? "(null)";
                             }
-                            if (this.mapData.SummonMob(mobID, x, y, rx0: rx0, rx1: rx1, z0: 0, z1: 0, fh: -1, flip: flip, playRegenMotion: regen))
+                            if (this.mapData.SummonMob(mobID, x, y, rx0: rx0, rx1: rx1, z0: 0, z1: 0, fh: -1, flip: flip, playRegenMotion: regen, count: count))
                             {
-                                this.ui.ChatBox.AppendTextSystem($@"몬스터가 소환되었습니다. {mobName}({mobID})");
+                                this.ui.ChatBox.AppendTextSystem($@"몬스터가 소환되었습니다. {mobName}({mobID}){(count > 1 ? $"×{count}" : "")}");
                             }
                             else
                             {
@@ -1214,6 +1220,7 @@ namespace WzComparerR2.MapRender
                             this.ui.ChatBox.AppendTextHelp(@"[-f/--flip] : 좌우 반전으로 소환");
                             this.ui.ChatBox.AppendTextHelp(@"[-r/--regen] : 소환 시 리젠 모션 재생");
                             this.ui.ChatBox.AppendTextHelp(@"[-x/--xrange] : 이동 가능 범위 지정");
+                            this.ui.ChatBox.AppendTextHelp(@"[-c/--count (개수)] : 소환할 몬스터 수 지정");
                         }
                     }
                     break;
