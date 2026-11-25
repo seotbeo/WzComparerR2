@@ -1572,13 +1572,17 @@ namespace WzComparerR2.MapRender
             }
         }
 
-        public bool SummonMob(int id, int x, int y, int z0, int z1, int fh, bool flip, int? rx0 = null, int? rx1 = null, bool playRegenMotion = false)
+        public bool SummonMob(int id, int x, int y, int z0, int z1, int fh, bool flip, int? rx0 = null, int? rx1 = null, bool playRegenMotion = false, int count = 1)
         {
+            if (count <= 0) return false;
+
             var path = $@"Mob\{id:D7}.img";
             var mobNode = PluginManager.FindWz(path);
-            LifeItem mob = LifeItem.Create(id, LifeItem.LifeType.Mob, x, y, rx0, rx1, index: z1, flip: flip);
-            if (mobNode != null && mob != null)
+            if (mobNode == null) return false;
+
+            for (int i = 0; i < count; i++)
             {
+                LifeItem mob = LifeItem.Create(id, LifeItem.LifeType.Mob, x, y, rx0, rx1, index: z1, flip: flip);
                 // init controller
                 mob.Controller = new BehaviorController(mob, FootholdManager, movementEnabled: this.EnableMobMovement, summoned: true, playRegenMotion: playRegenMotion)
                 {
@@ -1589,9 +1593,8 @@ namespace WzComparerR2.MapRender
 
                 LoadSceneItemResource?.Invoke(mob);
                 RequestAddToLayer(mob, mob.Controller.CurLayerFoothold);
-                return true;
             }
-            else return false;
+            return true;
         }
 
         public void ResetAllMobs()

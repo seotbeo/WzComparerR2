@@ -115,6 +115,7 @@ namespace WzComparerR2.MapRender
                 new ArgSpec() { Name = "Flip", Type = ArgType.Flag, OptionArgCount = 0, Aliases = new[] { "-f", "--flip" } },
                 new ArgSpec() { Name = "Regen", Type = ArgType.Flag, OptionArgCount = 0, Aliases = new[] { "-r", "--regen" } },
                 new ArgSpec() { Name = "xRange", Type = ArgType.Option, OptionArgCount = 2, Aliases = new[] { "-x", "--xrange" } },
+                new ArgSpec() { Name = "Count", Type = ArgType.Option, OptionArgCount = 1, Aliases = new[] { "-c", "--count" } },
             };
 
         public static readonly IReadOnlyList<ArgSpec> SkillSpecs = new List<ArgSpec>
