@@ -37,6 +37,15 @@ namespace WzComparerR2.MapRender
         public Rectangle VRect { get; set; }
         public string MapMark { get; set; }
         public string Bgm { get; set; }
+        private readonly List<BgmRegion> bgmRegions = new List<BgmRegion>();
+        internal IReadOnlyList<BgmRegion> BgmRegions => this.bgmRegions;
+
+        internal sealed class BgmRegion
+        {
+            public Point LT;
+            public Point RB;
+            public string Bgm;
+        }
 
         public bool IsTown { get; set; }
         public bool CanFly { get; set; }
@@ -130,6 +139,7 @@ namespace WzComparerR2.MapRender
             LoadIDOrName(mapImgNode);
             //加载基本信息
             LoadInfo(infoNode);
+            LoadBgmRegions();
             //读取link
             if (this.Link != null && !FindMapByID(this.Link.Value, out mapImgNode))
             {
@@ -252,6 +262,30 @@ namespace WzComparerR2.MapRender
             this.HideMinimap = infoNode.Nodes["hideMinimap"].GetValueEx(false);
             this.FieldLimit = infoNode.Nodes["fieldLimit"].GetValueEx(0);
             this.FieldScript = infoNode.Nodes["fieldScript"].GetValueEx<string>(null);
+        }
+
+        private void LoadBgmRegions()
+        {
+            this.bgmRegions.Clear();
+            if (this.ID / 100 != 9932670)
+            {
+                return;
+            }
+            var node = PluginManager.FindWz($@"Etc\MinigameClient.img\DimensionTower\fieldList\{this.ID}\bgmRegions")
+                ?? PluginManager.FindWz($@"Etc\MinigameClient.img\reverseDimensionTower\fieldList\{this.ID}\bgmRegions");
+            if (node == null)
+            {
+                return;
+            }
+            foreach (var region in node.Nodes)
+            {
+                this.bgmRegions.Add(new BgmRegion
+                {
+                    LT = region.FindNodeByPath("lt").GetValueEx<Wz_Vector>(new Wz_Vector(0, 0)).ToPoint(),
+                    RB = region.FindNodeByPath("rb").GetValueEx<Wz_Vector>(new Wz_Vector(0, 0)).ToPoint(),
+                    Bgm = region.FindNodeByPath("bgm").GetValueEx<string>("Bgm00/Silence")
+                });
+            }
         }
 
         private void LoadMinimap(Wz_Node miniMapNode, ResourceLoader resLoader)

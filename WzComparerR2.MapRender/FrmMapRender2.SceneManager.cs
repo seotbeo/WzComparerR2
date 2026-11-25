@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using System.Threading;
 using WzComparerR2.WzLib;
 using WzComparerR2.PluginBase;
 using WzComparerR2.Common;
@@ -90,6 +91,10 @@ namespace WzComparerR2.MapRender
                 this.ui.ChatBox.AppendTextSystem($"Failed to load map：{loadMapTask.Exception}");
                 this.mapImgLoading = null;
                 this.opacity = 1;
+                if (this.bgm != null && !this.audioLifetime.IsCancellationRequested)
+                {
+                    _ = StartMapBgm(this.bgm, this.mapData);
+                }
                 yield return cm.Yield(OnSceneRunning());
                 yield break;
             }
@@ -146,25 +151,29 @@ namespace WzComparerR2.MapRender
             }
 
             //开始加载
+            this.bgmTransition?.Cancel();
             this.resLoader.ClearAnimationCache();
             this.resLoader.BeginCounting();
 
             //加载地图数据
             var mapData = new MapData(this.Services.GetService<IRandom>());
-            mapData.Timer = this.Timer;
-            mapData.ParticleLoadLogger = this.ui.ChatBox.AppendTextWarning;
             mapData.Load(this.mapImgLoading.Node, resLoader);
+            mapData.Timer = this.Timer;
+            mapData.ParticleLoadLogger = this.ui.ChatBox.AppendTextSystem;
             mapData.SoundEffPlayer = PlaySoundEff;
             mapData.LoadSceneItemResource = LoadSceneItemResource;
 
             //处理bgm
-            Music newBgm = LoadBgm(mapData);
-            Task bgmTask = null;
-            bool willSwitchBgm = this.mapData?.Bgm != mapData.Bgm;
-            if (willSwitchBgm && this.bgm != null) //准备切换
+            Music newBgm = null;
+            try
             {
-                bgmTask = FadeOut(this.bgm, 1000);
+                newBgm = LoadBgm(mapData.Bgm);
             }
+            catch (InvalidOperationException)
+            {
+                this.ui.ChatBox.AppendTextSystem($"BGM 로드 실패: {mapData.Bgm}");
+            }
+            Task bgmTask = GetBgmFadeOutTask(newBgm, 1000);
 
             //加载资源
             try
@@ -177,6 +186,7 @@ namespace WzComparerR2.MapRender
                 {
                     await bgmTask;
                 }
+                this.audioLifetime.Token.ThrowIfCancellationRequested();
             }
             catch
             {
@@ -185,6 +195,7 @@ namespace WzComparerR2.MapRender
             }
 
             //回收资源
+            ClearSoundEffects();
             this.Timer.OnMapChange();
             this.mapData?.DisposeParticleResources();
             this.resLoader.EndCounting();
@@ -196,44 +207,152 @@ namespace WzComparerR2.MapRender
             this.mapData = mapData;
             this.mapData.EnableMobMovement = this.enableMobMovement;
             this.mapData.EnableMobDownJump = this.enableMobDownJump;
-            this.bgm = newBgm;
-            if (willSwitchBgm && this.bgm != null)
-            {
-                bgmTask = FadeIn(this.bgm, 1000);
-            }
+            this.requestedRegionBgm = mapData.Bgm;
+            _ = StartMapBgm(newBgm, mapData);
             return true;
         }
 
-        private async Task FadeOut(Music music, int ms)
+        #region Music
+        Music bgm;
+        readonly List<Music> soundEffects = new List<Music>();
+        CancellationTokenSource bgmTransition;
+        Task bgmFadeOutTask;
+        string requestedRegionBgm;
+        bool audioMuted => this.muteOnLeaveFocus && !this.IsActive;
+
+        private async Task FadeOut(Music music, int ms, CancellationToken token)
         {
             float vol = music.Volume;
-            for (int i = 0; i < ms; i += 30)
+            for (int i = 0; i < ms && !music.IsDisposed; i += 30)
             {
+                token.ThrowIfCancellationRequested();
                 music.Volume = vol * (ms - i) / ms;
-                await Task.Delay(30);
+                await Task.Delay(30, token);
             }
+            token.ThrowIfCancellationRequested();
             music.Volume = 0f;
             music.Stop();
         }
 
-        private async Task FadeIn(Music music, int ms)
+        private async Task FadeIn(Music music, int ms, CancellationToken token)
         {
-            music.Play();
-            float vol = music.Volume;
-            for (int i = 0; i < ms; i += 30)
+            token.ThrowIfCancellationRequested();
+            if (music.IsDisposed)
             {
-                music.Volume = vol + (1 - vol) * i / ms;
-                await Task.Delay(30);
+                return;
             }
+            music.Muted = this.audioMuted;
+            if (!music.Play())
+            {
+                throw new InvalidOperationException("Unable to play BGM.");
+            }
+            float vol = music.Volume;
+            if (vol == 1f)
+            {
+                return;
+            }
+            for (int i = 0; i < ms && !music.IsDisposed; i += 30)
+            {
+                token.ThrowIfCancellationRequested();
+                music.Volume = vol + (1 - vol) * i / ms;
+                await Task.Delay(30, token);
+            }
+            token.ThrowIfCancellationRequested();
             music.Volume = 1f;
         }
 
-        private Music LoadBgm(MapData mapData, string multiBgmText = null)
+        private Task GetBgmFadeOutTask(Music next, int ms)
         {
-            if (!string.IsNullOrEmpty(mapData?.Bgm))
+            if (this.bgmFadeOutTask != null && !this.bgmFadeOutTask.IsCompleted)
+            {
+                return this.bgmFadeOutTask;
+            }
+            if (this.bgm != null && this.bgm != next && !this.bgm.IsDisposed && this.bgm.State != Music.PlayState.Stopped)
+            {
+                this.bgmFadeOutTask = FadeOut(this.bgm, ms, this.audioLifetime.Token);
+                return this.bgmFadeOutTask;
+            }
+            return null;
+        }
+
+        private async Task<bool> SwitchBgm(Music next, MapData owner, int ms)
+        {
+            if (this.audioLifetime.IsCancellationRequested || this.mapData != owner || next?.IsDisposed == true)
+            {
+                return false;
+            }
+            this.bgmTransition?.Cancel();
+            var transition = CancellationTokenSource.CreateLinkedTokenSource(this.audioLifetime.Token);
+            this.bgmTransition = transition;
+            try
+            {
+                var fadeOutTask = GetBgmFadeOutTask(next, ms);
+                if (fadeOutTask != null)
+                {
+                    await fadeOutTask;
+                }
+                transition.Token.ThrowIfCancellationRequested();
+                if (this.mapData != owner)
+                {
+                    return false;
+                }
+                if (this.bgm != next && next != null)
+                {
+                    next.Volume = 0f;
+                }
+                this.bgm = next;
+                if (next != null)
+                {
+                    await FadeIn(next, ms, transition.Token);
+                }
+                transition.Token.ThrowIfCancellationRequested();
+                return this.mapData == owner;
+            }
+            catch (OperationCanceledException) when (transition.IsCancellationRequested)
+            {
+                return false;
+            }
+            finally
+            {
+                if (this.bgmTransition == transition)
+                {
+                    this.bgmTransition = null;
+                }
+                transition.Dispose();
+            }
+        }
+
+        private async Task SwitchRegionBgm(Music next, MapData owner, string path)
+        {
+            try
+            {
+                if (await SwitchBgm(next, owner, 500))
+                {
+                    owner.Bgm = path;
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private async Task StartMapBgm(Music next, MapData owner)
+        {
+            try
+            {
+                await SwitchBgm(next, owner, 1000);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private Music LoadBgm(string bgmPath, string multiBgmText = null)
+        {
+            if (!string.IsNullOrEmpty(bgmPath))
             {
                 var path = new List<string>() { "Sound" };
-                path.AddRange(mapData.Bgm.Split('/'));
+                path.AddRange(bgmPath.Split('/'));
                 path[1] += path[1].Contains(".img") ? "" : ".img";
                 var bgmNode = PluginManager.FindWz(string.Join("\\", path));
                 if (bgmNode != null)
@@ -247,10 +366,20 @@ namespace WzComparerR2.MapRender
                         }
                     }
 
-                    while (bgmNode.Value is Wz_Uol uol)
+                    var visited = new HashSet<Wz_Node>();
+                    while (bgmNode?.Value is Wz_Uol uol)
                     {
+                        if (!visited.Add(bgmNode))
+                        {
+                            return null;
+                        }
                         bgmNode = uol.HandleUol(bgmNode);
                     }
+                    if (!(bgmNode?.Value is Wz_Sound))
+                    {
+                        return null;
+                    }
+
                     var bgm = resLoader.Load<Music>(bgmNode);
                     bgm.IsLoop = true;
                     return bgm;
@@ -259,7 +388,7 @@ namespace WzComparerR2.MapRender
             return null;
         }
 
-        private Music LoadSoundEff(string path, bool useHolder = false)
+        private Music LoadSoundEff(string path)
         {
             var bgmNode = PluginManager.FindWz(path);
             if (bgmNode != null)
@@ -273,31 +402,68 @@ namespace WzComparerR2.MapRender
                     }
                 }
 
-                while (bgmNode.Value is Wz_Uol uol)
+                var visited = new HashSet<Wz_Node>();
+                while (bgmNode?.Value is Wz_Uol uol)
                 {
+                    if (!visited.Add(bgmNode))
+                    {
+                        return null;
+                    }
                     bgmNode = uol.HandleUol(bgmNode);
                 }
-
-                if (useHolder)
+                if (!(bgmNode?.Value is Wz_Sound sound))
                 {
-                    var bgm = resLoader.Load<Music>(bgmNode);
-                    bgm.IsLoop = false;
-                    return bgm;
+                    return null;
                 }
-                else
-                {
-                    Wz_Sound bgm = bgmNode.GetValue<Wz_Sound>();
-                    Music sound = null;
-                    if (bgm != null)
-                    {
-                        sound = new Music(bgm);
-                    }
 
-                    sound.IsLoop = false;
-                    return sound;
-                }
+                return new Music(sound) { IsLoop = false };
             }
             return null;
+        }
+
+        private void PlaySoundEff(string path)
+        {
+            if (this.isUnloaded || this.audioLifetime.IsCancellationRequested || this.audioMuted)
+            {
+                return;
+            }
+            Music soundEff = null;
+            try
+            {
+                soundEff = LoadSoundEff(path);
+                if (soundEff != null)
+                {
+                    if (!soundEff.Play())
+                    {
+                        soundEff.Dispose();
+                        return;
+                    }
+                    this.soundEffects.Add(soundEff);
+                }
+            }
+            catch (Exception)
+            {
+                soundEff?.Dispose();
+            }
+        }
+
+        private void ApplyAudioMute(bool muted)
+        {
+            if (this.bgm != null)
+            {
+                this.bgm.Muted = muted;
+            }
+            foreach (var sound in this.soundEffects)
+            {
+                sound.Muted = muted;
+            }
+        }
+
+        #endregion
+
+        private void LoadSceneItemResource(SceneItem item)
+        {
+            this.mapData.LoadResource(resLoader, item);
         }
 
         private void AfterLoadMap(MapData mapData)
@@ -589,68 +755,32 @@ namespace WzComparerR2.MapRender
             this.renderEnv.Camera.AdjustToWorldRect();
         }
 
-        private async Task SetCameraChangedEffect(Vector2 pos)
+        private void SetCameraChangedEffect(Vector2 pos)
         {
-            if (this.mapData?.ID / 100 == 9932670)
+            if (this.mapData == null || this.mapData.BgmRegions.Count == 0 || this.sceneManagerState != SceneManagerState.Running || this.audioLifetime.IsCancellationRequested)
             {
-                var bgmRegionsInfo = PluginManager.FindWz($@"Etc\MinigameClient.img\DimensionTower\fieldList\{this.mapData.ID}\bgmRegions")
-                    ?? PluginManager.FindWz($@"Etc\MinigameClient.img\reverseDimensionTower\fieldList\{this.mapData.ID}\bgmRegions");
-                if (bgmRegionsInfo != null)
+                return;
+            }
+
+            var region = this.mapData.BgmRegions.FirstOrDefault(r => pos.X >= r.LT.X && pos.X <= r.RB.X && pos.Y >= r.LT.Y && pos.Y <= r.RB.Y);
+            string path = region?.Bgm ?? "Bgm00/Silence";
+            if (string.IsNullOrEmpty(path) || this.requestedRegionBgm == path)
+            {
+                return;
+            }
+
+            this.requestedRegionBgm = path;
+            try
+            {
+                var next = LoadBgm(path);
+                if (next != null)
                 {
-                    var regionNode = bgmRegionsInfo.Nodes.FirstOrDefault(n =>
-                    {
-                        var lt = n.FindNodeByPath("lt").GetValueEx<Wz_Vector>(new Wz_Vector(0, 0)).ToPoint();
-                        var rb = n.FindNodeByPath("rb").GetValueEx<Wz_Vector>(new Wz_Vector(0, 0)).ToPoint();
-
-                        if (pos.X >= lt.X && pos.X <= rb.X && pos.Y >= lt.Y && pos.Y <= rb.Y)
-                        {
-                            return true;
-                        }
-                        return false;
-                    });
-
-                    string bgm;
-                    if (regionNode != null)
-                    {
-                        bgm = regionNode.FindNodeByPath("bgm").GetValueEx<string>("Bgm00/Silence");
-                    }
-                    else
-                    {
-                        bgm = "Bgm00/Silence";
-                    }
-
-                    if (!string.IsNullOrEmpty(bgm) && this.mapData.Bgm != bgm)
-                    {
-                        this.mapData.Bgm = bgm;
-                        Music newBgm = LoadBgm(this.mapData);
-                        if (newBgm != null)
-                        {
-                            Task bgmTask = null;
-                            if (this.bgm != null) //准备切换
-                            {
-                                bgmTask = FadeOut(this.bgm, 500);
-                            }
-
-                            if (bgmTask != null)
-                            {
-                                await bgmTask;
-                            }
-
-                            this.bgm = newBgm;
-                            if (this.bgm != null)
-                            {
-                                bgmTask = FadeIn(this.bgm, 500);
-                            }
-
-                            if (bgmTask != null)
-                            {
-                                await bgmTask;
-                            }
-                        }
-                    }
+                    _ = SwitchRegionBgm(next, this.mapData, path);
                 }
             }
-            this.CamaraChangedEffState = true;
+            catch (Exception)
+            {
+            }
         }
 
         private void SceneUpdate()
