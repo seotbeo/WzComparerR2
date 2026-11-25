@@ -537,6 +537,14 @@ namespace WzComparerR2.MapRender
                             var frame = LoadFrame(frameNode);
                             frames.Add(frame);
                         }
+                        if (node.FindNodeByPath("zigzag").GetValueEx<int>(0) != 0) // zigzag
+                        {
+                            int frameCount = frames.Count;
+                            for (int i = frameCount - 2; i > 0; i--)
+                            {
+                                frames.Add(frames[i]);
+                            }
+                        }
                         var repeat = node.Nodes["repeat"].GetValueEx<bool>();
                         return new RepeatableFrameAnimationData(frames) { Repeat = repeat };
                     }
