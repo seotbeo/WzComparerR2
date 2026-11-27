@@ -36,12 +36,14 @@ namespace WzComparerR2.MapRender
             this.relPos = Vector2.Zero;
             this.baseFlipX = life.Flip;
             this._flipX = this.baseFlipX;
-            this.baseFoothold = life.Fh;
-            this.baseFootholdGroup = FHManager.GetGroupIndexByFootholdIndex(this.baseFoothold);
             this.availableArea = this.FHManager.Area;
 
             InitCurFoothold(this.basePos);
             InitMoveXLimit();
+            this.baseFootholdGroup = this.curFootholdGroupID;
+            this.baseFoothold = this.curFootholdID;
+            this.baseMinMoveX = this.minMovePosX;
+            this.baseMaxMoveX = this.maxMovePosX;
 
             this.curLayer = FHManager.GetLayerByFoothold(this.curFoothold);
             this.curLayerFoothold = this.curFoothold;
@@ -67,6 +69,7 @@ namespace WzComparerR2.MapRender
         private const float RandomRestTimeBase = 2.5f;
         private const float RandomRestTimeRange = 2f;
         private const int PosGuardMargin = 500;
+        private const int MoveXLimitMargin = 20;
         private const int MaxMoveSteps = 64;
         private const float CollisionTimeTolerance = 0.00001f;
         private const float WallContactTolerance = 0.0001f;
@@ -112,6 +115,7 @@ namespace WzComparerR2.MapRender
 
         private bool HasMoveTarget; // 이동 목표까지 상태 결정 차단
         private bool _flipX;
+        private bool baseMoveXLimitAdjusted;
         #endregion
 
         private ReadOnlyCollection<string> aniList;
@@ -136,6 +140,8 @@ namespace WzComparerR2.MapRender
         private Vector2 basePos;
         private bool baseFlipX;
 
+        private readonly int baseMinMoveX;
+        private readonly int baseMaxMoveX;
         private int minMovePosX;
         private int maxMovePosX;
 
@@ -308,6 +314,10 @@ namespace WzComparerR2.MapRender
             this.jumpStartIndex = 0;
             this._flipX = this.baseFlipX;
             InitCurFoothold(this.basePos);
+            if (!this.CanFly)
+            {
+                RestoreBaseMoveXLimit();
+            }
             this.hp = 100;
         }
 
@@ -563,6 +573,7 @@ namespace WzComparerR2.MapRender
                 }
 
                 this.relPos.X = newX;
+                TryRestoreBaseMoveXLimit();
                 remainingTime = Math.Max(0f, remainingTime - moveTime);
                 if (!crossingBoundary)
                 {
@@ -1327,10 +1338,10 @@ namespace WzComparerR2.MapRender
             // 바닥 충돌 경우
             if (landing != null && Math.Abs(landingTime - collisionTime) <= CollisionTimeTolerance)
             {
-                HandleFallVCollision(landing); // 착지한 발판으로 curFoothold와 curFootholdGroup 변경
                 contact.X = MathHelper.Clamp(contact.X, landing.X1, landing.X2);
                 contact.Y = FHManager.GetYOnFoothold(landing, contact.X);
                 this.relPos = contact - this.basePos;
+                HandleFallVCollision(landing); // 착지한 발판으로 curFoothold와 curFootholdGroup 변경
                 ApplyLandingVelocity(dt * (1f - collisionTime));
                 if (wallContact)
                 {
@@ -1818,8 +1829,17 @@ namespace WzComparerR2.MapRender
         private void SetCurFoothold(FootholdItem newFH)
         {
             if (this.curFootholdID == (newFH?.ID ?? -1)) return;
+            int prevFootholdGroupID = this.curFootholdGroupID;
             this.curFoothold = newFH;
             this.curFootholdGroupID = newFH?.GroupIndex ?? -1;
+            if (this.inited == InitState.All && !this.CanFly && this.curFootholdGroupID >= 0)
+            {
+                if (this.curFootholdGroupID != prevFootholdGroupID)
+                {
+                    UpdateMoveXLimit();
+                }
+                TryRestoreBaseMoveXLimit();
+            }
             SetLayer(this.curFoothold);
         }
 
@@ -1883,11 +1903,17 @@ namespace WzComparerR2.MapRender
         /// </summary>
         private void InitMoveXLimit()
         {
+            int areaMin = this.availableArea.Left;
+            int areaMax = this.availableArea.Right;
+
             // 소환된 몹은 기본적으로 rx0 rx1 정보 없음 -> 현재 발판 그룹 기준으로 이동 제한 설정
             if (this.Summoned)
             {
-                this.minMovePosX = Math.Max(this.rx0 ?? FHManager.GetGroupByIndex(this.curFootholdGroupID)?.GroupArea.Left ?? this.availableArea.Left, this.availableArea.Left);
-                this.maxMovePosX = Math.Min(this.rx1 ?? FHManager.GetGroupByIndex(this.curFootholdGroupID)?.GroupArea.Right ?? this.availableArea.Right, this.availableArea.Right);
+                var group = FHManager.GetGroupByIndex(this.curFootholdGroupID);
+                Rectangle groupArea = group?.GroupArea ?? this.availableArea;
+                int groupMargin = group == null ? 0 : GetMoveXLimitMargin(groupArea);
+                this.minMovePosX = Math.Max(this.rx0 ?? (groupArea.Left + groupMargin), areaMin);
+                this.maxMovePosX = Math.Min(this.rx1 ?? (groupArea.Right - groupMargin), areaMax);
 
                 // 첫 소환 위치까지 이동 제한 확장
                 if (this.basePos.X < this.minMovePosX)
@@ -1902,8 +1928,8 @@ namespace WzComparerR2.MapRender
             }
 
             // rx0, rx1 기반 이동 제한
-            this.minMovePosX = Math.Max(this.rx0 ?? this.availableArea.Left, this.availableArea.Left);
-            this.maxMovePosX = Math.Min(this.rx1 ?? this.availableArea.Right, this.availableArea.Right);
+            this.minMovePosX = Math.Max(this.rx0 ?? areaMin, areaMin);
+            this.maxMovePosX = Math.Min(this.rx1 ?? areaMax, areaMax);
 
             // 첫 소환 위치까지 이동 제한 확장
             if (this.basePos.X < this.minMovePosX)
@@ -1923,8 +1949,8 @@ namespace WzComparerR2.MapRender
             {
                 FootholdItem prevfh = fh;
                 FootholdItem nextfh = fh;
-                int min = fh.FootholdArea.Left + 20;
-                int max = fh.FootholdArea.Right - 20;
+                int min = fh.FootholdArea.Left + MoveXLimitMargin;
+                int max = fh.FootholdArea.Right - MoveXLimitMargin;
 
                 this.visitedFootholds.Clear();
                 while (true)
@@ -1933,7 +1959,7 @@ namespace WzComparerR2.MapRender
                     if (prevfh.PrevFH != null && prevfh.PrevFH.Flat)
                     {
                         prevfh = prevfh.PrevFH;
-                        min = prevfh.FootholdArea.Left + 20;
+                        min = prevfh.FootholdArea.Left + MoveXLimitMargin;
                     }
                     else break;
                 }
@@ -1944,7 +1970,7 @@ namespace WzComparerR2.MapRender
                     if (nextfh.NextFH != null && nextfh.NextFH.Flat)
                     {
                         nextfh = nextfh.NextFH;
-                        max = nextfh.FootholdArea.Right - 20;
+                        max = nextfh.FootholdArea.Right - MoveXLimitMargin;
                     }
                     else break;
                 }
@@ -1958,6 +1984,50 @@ namespace WzComparerR2.MapRender
                     this.maxMovePosX = max;
                 }
             }
+        }
+
+        private void UpdateMoveXLimit()
+        {
+            RestoreBaseMoveXLimit();
+            // 발판 그룹이 처음과 다르면 이동 제한 확장 시도
+            if (this.curFootholdGroupID != this.baseFootholdGroup)
+            {
+                FootholdGroup group = FHManager.GetGroupByIndex(this.curFootholdGroupID);
+                if (group != null)
+                {
+                    int margin = GetMoveXLimitMargin(group.GroupArea);
+                    this.minMovePosX = Math.Min(this.baseMinMoveX, group.GroupArea.Left + margin);
+                    this.maxMovePosX = Math.Max(this.baseMaxMoveX, group.GroupArea.Right - margin);
+                }
+            }
+
+            // 현재 위치만큼 확장
+            float x = this.CurPos.X;
+            this.minMovePosX = Math.Min(this.minMovePosX, (int)Math.Floor(x));
+            this.maxMovePosX = Math.Max(this.maxMovePosX, (int)Math.Ceiling(x));
+            this.baseMoveXLimitAdjusted = this.curFootholdGroupID == this.baseFootholdGroup &&
+                (this.minMovePosX != this.baseMinMoveX || this.maxMovePosX != this.baseMaxMoveX);
+        }
+
+        private void TryRestoreBaseMoveXLimit()
+        {
+            if (this.baseMoveXLimitAdjusted && this.curFootholdID == this.baseFoothold &&
+                this.CurPos.X >= this.baseMinMoveX && this.CurPos.X <= this.baseMaxMoveX)
+            {
+                RestoreBaseMoveXLimit();
+            }
+        }
+
+        private void RestoreBaseMoveXLimit()
+        {
+            this.minMovePosX = this.baseMinMoveX;
+            this.maxMovePosX = this.baseMaxMoveX;
+            this.baseMoveXLimitAdjusted = false;
+        }
+
+        private static int GetMoveXLimitMargin(Rectangle area)
+        {
+            return Math.Min(MoveXLimitMargin, Math.Max(0, area.Width - MoveXLimitMargin) / 2);
         }
 
         #region Events
