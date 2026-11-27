@@ -160,6 +160,31 @@ namespace WzComparerR2.MapRender
             return item.FootholdArea.Intersects(target);
         }
 
+        public static bool TryGetIntersectionTime(FootholdItem item, Vector2 pos1, Vector2 pos2, out float time)
+        {
+            time = 0f;
+            double dx = (double)pos2.X - pos1.X;
+            double dy = (double)pos2.Y - pos1.Y;
+            double ex = (double)item.X2 - item.X1;
+            double ey = (double)item.Y2 - item.Y1;
+            double denominator = dx * ey - dy * ex;
+            if (denominator == 0d)
+            {
+                return false;
+            }
+            double ox = (double)item.X1 - pos1.X;
+            double oy = (double)item.Y1 - pos1.Y;
+            double t = (ox * ey - oy * ex) / denominator;
+            double u = (ox * dy - oy * dx) / denominator;
+            const double tolerance = 0.0000001d;
+            if (t < -tolerance || t > 1d + tolerance || u < -tolerance || u > 1d + tolerance)
+            {
+                return false;
+            }
+            time = (float)Math.Max(0d, Math.Min(1d, t));
+            return true;
+        }
+
         public static bool Intersects(FootholdItem item, Vector2 pos1, Vector2 pos2, bool onSegment = true)
         {
             var fpos1 = new Vector2(item.X1, item.Y1);

@@ -20,6 +20,8 @@ namespace WzComparerR2.MapRender.Patches2
 
         #region for FootholdManager
         public bool IsWall => this.Vertical || this.Reversed;
+        public bool LeftWall { get; private set; }
+        public bool RightWall { get; private set; }
         public bool Vertical { get; private set; }
         public bool Flat { get; private set; }
         public bool Reversed { get; private set; }
@@ -47,6 +49,11 @@ namespace WzComparerR2.MapRender.Patches2
             item.Vertical = item.X1 == item.X2;
             item.Flat = item.Y1 == item.Y2;
             item.Reversed = item.X1 > item.X2;
+            if (item.IsWall)
+            {
+                item.LeftWall = item.Y1 <= item.Y2;
+                item.RightWall = item.Y1 >= item.Y2;
+            }
             float dx = item.X2 - (float)item.X1;
             float dy = item.Y2 - (float)item.Y1;
             float length = (float)Math.Sqrt(dx * dx + dy * dy);
