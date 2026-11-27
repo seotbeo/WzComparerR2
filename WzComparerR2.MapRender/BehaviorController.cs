@@ -53,7 +53,6 @@ namespace WzComparerR2.MapRender
         private const float Slip_Force = 600.0f;
         private const int Slip_SpeedBase = 120;
         private const float Slip_SlopeThreshold = 0.9f;
-        private const int MaxGroundMoveSteps = 64;
         private const int SpeedBase = 125;
         private const int Fly_SpeedBase = 200;
         private const int Fly_Force = 1200;
@@ -62,11 +61,15 @@ namespace WzComparerR2.MapRender
         private const int GravityAcc = 2000;
         private const float RandomJumpProb = 0.003f;
         private const int JumpTriggerDistanceRange = 7;
+        private const int MaxDownJumpHeight = 75;
         private const int DamageBase = 70;
         private const int DamageRange = 50;
         private const float RandomRestTimeBase = 2.5f;
         private const float RandomRestTimeRange = 2f;
         private const int PosGuardMargin = 500;
+        private const int MaxMoveSteps = 64;
+        private const float CollisionTimeTolerance = 0.00001f;
+        private const float WallContactTolerance = 0.0001f;
         #endregion
 
         #region Inner States
@@ -81,6 +84,10 @@ namespace WzComparerR2.MapRender
         private float vSpeed = 0;
         private float? downJumpStartY;
         private FootholdItem downJumpStartFoothold;
+        private FootholdItem fallStartFoothold;
+        private FootholdItem lastCollidedVerticalWall;
+        private float jumpStartX;
+        private int jumpStartIndex; // 0: 기록 없음, 1: X1 출발, 2: X2 출발
         private int hp = 100;
 
         private TimeSpan restTime;
@@ -113,6 +120,7 @@ namespace WzComparerR2.MapRender
 
         private readonly TimeSpan MaxFrameRate = TimeSpan.FromMilliseconds(33);
         private readonly FootholdManager FHManager;
+        private readonly HashSet<int> visitedFootholds = new HashSet<int>();
         private IRandom Random;
 
         private readonly int baseFoothold;
@@ -293,6 +301,11 @@ namespace WzComparerR2.MapRender
             this.hSpeed = 0;
             this.vSpeed = 0;
             this.deceleratingToStop = false;
+            this.downJumpStartY = null;
+            this.downJumpStartFoothold = null;
+            this.fallStartFoothold = null;
+            this.lastCollidedVerticalWall = null;
+            this.jumpStartIndex = 0;
             this._flipX = this.baseFlipX;
             InitCurFoothold(this.basePos);
             this.hp = 100;
@@ -479,8 +492,8 @@ namespace WzComparerR2.MapRender
             }
             else
             {
-                MoveX(elapsedTime, prevPos, out var verticalElapsedTime, out var verticalPrevPos);
-                MoveY(verticalElapsedTime, verticalPrevPos);
+                MoveOnGround(elapsedTime, out var verticalElapsedTime);
+                MoveOnFloating(verticalElapsedTime);
                 DecideJump(CurPos);
                 RandomJump();
             }
@@ -488,32 +501,25 @@ namespace WzComparerR2.MapRender
             PosGuard();
         }
 
-        private void MoveX(TimeSpan elapsedTime, Vector2 prevPos, out TimeSpan verticalElapsedTime, out Vector2 verticalPrevPos)
+        private void MoveOnGround(TimeSpan elapsedTime, out TimeSpan verticalElapsedTime)
         {
             verticalElapsedTime = elapsedTime;
-            verticalPrevPos = prevPos;
             if (this.downJumpStartY.HasValue || this.ForceMoveStop)
             {
                 this.hSpeed = 0;
                 return;
             }
-            if (this.flyingToTarget)
+            if (this.floating)
             {
                 return;
             }
 
             float remainingTime = (float)elapsedTime.TotalSeconds;
-            for (int step = 0; step < MaxGroundMoveSteps && remainingTime > 0f; step++)
+            for (int step = 0; step < MaxMoveSteps && remainingTime > 0f; step++)
             {
                 float previousSpeed = this.hSpeed;
-                float startSpeed = previousSpeed;
-                float acceleration = 0f;
-                float moveTime = remainingTime;
                 var curfh = this.curFoothold;
-                if (this.grounded) // 공중에서는 속도 일정
-                {
-                    moveTime = UpdateGroundSpeed(remainingTime, out startSpeed, out acceleration);
-                }
+                float moveTime = UpdateGroundSpeed(remainingTime, out float startSpeed, out float acceleration);
                 float deltaX = startSpeed * moveTime + 0.5f * acceleration * moveTime * moveTime;
                 if (deltaX == 0f)
                 {
@@ -524,7 +530,7 @@ namespace WzComparerR2.MapRender
                 int dir = Math.Sign(deltaX);
                 bool crossingBoundary = false;
                 float boundaryX = 0f;
-                if (this.grounded && curfh != null)
+                if (curfh != null)
                 {
                     boundaryX = dir < 0 ? curfh.X1 : curfh.X2;
                     float distance = Math.Max(0f, dir * (boundaryX - this.CurPos.X));
@@ -551,19 +557,9 @@ namespace WzComparerR2.MapRender
                         return;
                     }
 
-                    if (this.floating) // 점프 중에는 X이동 정지
-                    {
-                        SetHorizontalState(HorizontalState.Stop);
-                        this.restTime = TimeSpan.Zero; // 착지 후 바로 다음 행동 결정
-                        this.hSpeed = 0;
-                        return;
-                    }
-                    else
-                    {
-                        DoFlipX();
-                        this.hSpeed = 0;
-                        return;
-                    }
+                    DoFlipX();
+                    this.hSpeed = 0;
+                    return;
                 }
 
                 this.relPos.X = newX;
@@ -572,7 +568,7 @@ namespace WzComparerR2.MapRender
                 {
                     continue;
                 }
-                this.relPos.Y = GetRelYOnFoothold(this.CurPos.X, this.basePos.Y);
+                SnapToGround();
                 var nextFH = GetNextFoothold(dir);
                 var IsEndOfCurFoothold = nextFH == null;
                 if (IsEndOfCurFoothold && curfh != null) // 이어진 발판 끝인 경우
@@ -603,14 +599,9 @@ namespace WzComparerR2.MapRender
                                 canJumpOrFall = false;
                             }
                             var fallPos = this.CurPos;
-                            if (nextfh != null && nextfh.IsWall)
-                            {
-                                fallPos.X += dir;
-                            }
-                            canJumpOrFall = canJumpOrFall && !IsEndOfAvailableRange(fallPos.X) && HasPossibleFoothold(fallPos, dir, 1000, 0, 1500, this.hSpeed, 0); // 낙하 가능 발판 있는지 탐색
+                            canJumpOrFall = canJumpOrFall && !IsEndOfAvailableRange(fallPos.X) && HasPossibleFoothold(fallPos, dir, 1000, 0, 1500, this.hSpeed, 0, ignoredFoothold: curfh); // 낙하 가능 발판 있는지 탐색
                             if (canJumpOrFall)
                             {
-                                this.relPos.X = fallPos.X - this.basePos.X;
                                 DoFall();
                             }
                         }
@@ -633,7 +624,10 @@ namespace WzComparerR2.MapRender
                 }
 
                 verticalElapsedTime = TimeSpan.FromSeconds(remainingTime);
-                verticalPrevPos = this.CurPos;
+                if (this.floating)
+                {
+                    return;
+                }
             }
 
             if (remainingTime > 0f) // 반복 한도 넘으면 정지
@@ -643,6 +637,13 @@ namespace WzComparerR2.MapRender
         }
 
         // ref: https://docs.openms.dev/client/physics-evidence
+        /// <summary>
+        /// 발판 기울기에 따라 수평 이동 속도를 조정합니다.
+        /// </summary>
+        /// <param name="dt">계산할 남은 이동 시간(초)</param>
+        /// <param name="startSpeed">속도 상한을 적용한 구간 시작 수평 속도</param>
+        /// <param name="acceleration">해당 이동 구간에 적용할 수평 가속도</param>
+        /// <returns>이동 구간에 적용한 시간(초)</returns>
         private float UpdateGroundSpeed(float dt, out float startSpeed, out float acceleration)
         {
             float slope = this.curFoothold?.SlopeFactor ?? 0f;
@@ -712,42 +713,91 @@ namespace WzComparerR2.MapRender
             return moveTime;
         }
 
-        private void MoveY(TimeSpan elapsedTime, Vector2 prevPos)
+        private void MoveOnFloating(TimeSpan elapsedTime)
         {
             if (this.grounded && !this.ForceMoveStop) // 발판에 스냅
             {
-                var newY = GetRelYOnFoothold(CurPos.X, CurPos.Y);
-                this.relPos.Y += newY;
+                SnapToGround();
             }
             else if (this.floating)
             {
-                this.vSpeed += GravityAcc * (float)elapsedTime.TotalSeconds;
-                this.vSpeed = Math.Min(this.vSpeed, Max_FallSpeed);
-                var newY = this.vSpeed * (float)elapsedTime.TotalSeconds;
-                this.relPos.Y += newY;
-                if (this.vSpeed > 0)
+                // curFoothold init 보정
+                var curfhInit = this.curFoothold;
+                if (this.falling && curfhInit != null && !curfhInit.IsWall &&
+                    this.CurPos.X >= curfhInit.X1 && this.CurPos.X <= curfhInit.X2 &&
+                    this.CurPos.Y >= FHManager.GetYOnFoothold(curfhInit, this.CurPos.X))
                 {
-                    SetVerticalState(VerticalState.Fall);
+                    SnapToGround();
+                    this.vSpeed = 0;
+                    this.jumpStartIndex = 0;
+                    SetVerticalState(VerticalState.Stop);
+                    return;
                 }
 
-                CollisionTest(prevPos, CurPos); // 착지 시 curFoothold != -1
-
-                if (this.falling)
+                float remainingTime = (float)elapsedTime.TotalSeconds;
+                bool applyGravity = true;
+                for (int step = 0; step < MaxMoveSteps && remainingTime > 0f; step++)
                 {
-                    var collisionOn = GetRelYOnFoothold(CurPos.X, basePos.Y); // curFoothold 기준으로 y축 상대 좌표
-                    if (this.relPos.Y >= collisionOn) // 착지 판정
+                    if (this.grounded)
                     {
-                        this.relPos.Y = collisionOn;
-                        ApplyLandingVelocity((float)elapsedTime.TotalSeconds);
-                        this.vSpeed = 0;
-                        this.HasMoveTarget = false;
-                        SetVerticalState(VerticalState.Stop);
+                        MoveOnGround(TimeSpan.FromSeconds(remainingTime), out var verticalElapsedTime);
+                        if (this.grounded)
+                        {
+                            SnapToGround();
+                            return;
+                        }
+                        remainingTime = (float)verticalElapsedTime.TotalSeconds;
+                        applyGravity = true;
                     }
+                    if (applyGravity)
+                    {
+                        this.vSpeed = Math.Min(this.vSpeed + GravityAcc * remainingTime, Max_FallSpeed);
+                    }
+                    if (this.vSpeed > 0f)
+                    {
+                        SetVerticalState(VerticalState.Fall);
+                    }
+                    var prevPos = this.CurPos;
+                    float horizontalSpeed = this.hSpeed;
+                    if (this.downJumpStartY.HasValue || this.ForceMoveStop)
+                    {
+                        this.hSpeed = 0f;
+                        horizontalSpeed = 0f;
+                    }
+                    else if (IsEndOfAvailableRange(prevPos.X + horizontalSpeed * remainingTime)) // 점프 중에는 X이동 정지
+                    {
+                        if (this.hState != HorizontalState.Stop)
+                        {
+                            DoFlipX();
+                        }
+                        this.hSpeed = 0f;
+                        horizontalSpeed = 0f;
+                    }
+                    var nextPos = prevPos + new Vector2(horizontalSpeed, this.vSpeed) * remainingTime;
+                    bool collision = CollisionTest(prevPos, nextPos, remainingTime, out float collisionTime, out bool ceiling);
+                    if (!collision)
+                    {
+                        this.relPos = nextPos - this.basePos;
+                        break;
+                    }
+                    remainingTime *= 1f - collisionTime;
+                    applyGravity = ceiling;
                 }
             }
         }
 
+        /// <summary>
+        /// 현재 X에 맞는 CurFoothold에 Y를 Snap합니다.
+        /// </summary>
+        private void SnapToGround()
+        {
+            this.relPos.Y = GetRelYOnFoothold(this.CurPos.X, this.basePos.Y);
+        }
+
         // ref: https://docs.openms.dev/client/physics-evidence
+        /// <summary>
+        /// 착지 시 발판의 경사도에 따라 수평 속도를 조정합니다.
+        /// </summary>
         private void ApplyLandingVelocity(float dt)
         {
             if (this.ForceMoveStop || this.curFoothold == null || this.curFoothold.IsWall || this.curFoothold.Flat)
@@ -960,12 +1010,12 @@ namespace WzComparerR2.MapRender
             FootholdItem fh = this.curFoothold;
             if (fh != null)
             {
-                HashSet<int> hs = new HashSet<int>();
+                this.visitedFootholds.Clear();
                 if (dir < 0)
                 {
                     while (true)
                     {
-                        if (!hs.Add(fh.ID)) return null;
+                        if (!this.visitedFootholds.Add(fh.ID)) return null;
                         if (x >= fh.X1)
                         {
                             return fh;
@@ -992,7 +1042,7 @@ namespace WzComparerR2.MapRender
                 {
                     while (true)
                     {
-                        if (!hs.Add(fh.ID)) return null;
+                        if (!this.visitedFootholds.Add(fh.ID)) return null;
                         if (x <= fh.X2)
                         {
                             return fh;
@@ -1059,11 +1109,11 @@ namespace WzComparerR2.MapRender
         }
 
         /// <summary>
-        /// pos 위치에서 수직 아래 가장 가까운 발판 그룹을 찾습니다. 없으면 수직 위 발판 중 가장 아래에 있는 발판 그룹을 찾습니다. 둘 다 없으면 -1을 반환합니다.
+        /// pos 위치에서 수직 아래 가장 가까운 발판을 찾습니다. 없으면 수직 위 발판 중 가장 아래에 있는 발판을 찾습니다. 둘 다 없으면 null을 반환합니다.
         /// </summary>
         /// <param name="pos">기준 위치</param>
-        /// <returns>Foothold Group Index</returns>
-        private int VRayCastingTest(Vector2 pos)
+        /// <returns>선택한 발판. 없으면 null.</returns>
+        private FootholdItem VRayCastingTest(Vector2 pos)
         {
             FootholdItem selectedBelow = null;
             FootholdItem selectedUpper = null;
@@ -1071,7 +1121,7 @@ namespace WzComparerR2.MapRender
             var upperY = int.MinValue;
             foreach (var group in FHManager.AllFootholdGroups.Where(g => pos.X >= g.GroupArea.Left && pos.X <= g.GroupArea.Right))
             {
-                foreach (var fh in group.Footholds.Where(fh => pos.X >= fh.FootholdArea.Left && pos.X <= fh.FootholdArea.Right && !fh.IsWall).Select(fh =>
+                foreach (var fh in group.Footholds.Where(fh => pos.X >= fh.FootholdArea.Left && pos.X <= fh.FootholdArea.Right && !fh.IsWall && !IsExcludedJumpEndpoint(fh, pos.X)).Select(fh =>
                 {
                     return new
                     {
@@ -1092,21 +1142,25 @@ namespace WzComparerR2.MapRender
                     }
                 }
             }
-            return selectedBelow?.GroupIndex ?? selectedUpper?.GroupIndex ?? -1;
+            return selectedBelow ?? selectedUpper;
         }
 
         /// <summary>
-        /// pos 위치에서 groupID 발판으로 수직 아래 가장 가까운 발판이 있는지 확인합니다.
+        /// pos 위치에서 groupID의 수직 아래 가장 가까운 발판을 찾습니다.
         /// </summary>
         /// <param name="pos"></param>
         /// <param name="groupID"></param>
         /// <returns></returns>
-        private bool VRayCastingTestInCurGroup(Vector2 pos, int groupID)
+        private FootholdItem VRayCastingTestInCurGroup(Vector2 pos, int groupID)
         {
             FootholdItem selectedBelow = null;
             var belowY = int.MaxValue;
             var group = FHManager.GetGroupByIndex(groupID);
-            foreach (var fh in group.Footholds.Where(fh => pos.X >= fh.FootholdArea.Left && pos.X <= fh.FootholdArea.Right && !fh.IsWall).Select(fh =>
+            if (group == null)
+            {
+                return null;
+            }
+            foreach (var fh in group.Footholds.Where(fh => pos.X >= fh.FootholdArea.Left && pos.X <= fh.FootholdArea.Right && !fh.IsWall && !IsExcludedJumpEndpoint(fh, pos.X)).Select(fh =>
             {
                 return new
                 {
@@ -1121,7 +1175,7 @@ namespace WzComparerR2.MapRender
                     belowY = fh.Y;
                 }
             }
-            return (selectedBelow?.GroupIndex ?? -1) != -1;
+            return selectedBelow;
         }
         
         /// <summary>
@@ -1130,31 +1184,63 @@ namespace WzComparerR2.MapRender
         /// <param name="prevPos">이전 위치</param>
         /// <param name="nextPos">다음 위치</param>
         /// <param name="useCurFootholdGroup">curFootholdGroupID에 해당하는 group에서만 수평 충돌을 확인할지 결정합니다.</param>
+        /// <param name="collisionTime">이동 선분에서 최초 충돌 시점의 비율(0~1). 충돌이 없으면 PositiveInfinity.</param>
         /// <returns>수평 충돌 발생 시, 발생한 FootholdItem</returns>
-        private FootholdItem HCollisionTest(Vector2 prevPos, Vector2 nextPos, bool useCurFootholdGroup)
+        private FootholdItem HCollisionTest(Vector2 prevPos, Vector2 nextPos, bool useCurFootholdGroup, out float collisionTime)
         {
+            collisionTime = float.PositiveInfinity;
+            FootholdItem selected = null;
             var dir = prevPos.X > nextPos.X ? -1 : 1;
             var ydir = prevPos.Y > nextPos.Y ? -1 : 1; // vSpeed < 0 일때는 Reversed 발판까지 탐지
             int gi = -1;
-            if (useCurFootholdGroup) gi = this.curFootholdGroupID;
-            else gi = VRayCastingTest(prevPos); // 수직 아래 가장 가까운 발판 그룹 찾기, 없으면 위 발판 중 가장 아래에 있는 발판 그룹
+            FootholdItem rayFoothold;
+            if (useCurFootholdGroup)
+            {
+                gi = this.curFootholdGroupID;
+                rayFoothold = VRayCastingTestInCurGroup(prevPos, gi);
+            }
+            else // 수직 아래 가장 가까운 발판 그룹 찾기, 없으면 위 발판 중 가장 아래에 있는 발판 그룹
+            {
+                rayFoothold = VRayCastingTest(prevPos);
+                gi = rayFoothold?.GroupIndex ?? -1;
+            }
 
             if (gi != -1)
             {
                 var group = FHManager.GetGroupByIndex(gi);
                 if (group != null)
                 {
-                    foreach (var fh in group.Footholds.Where(f => (ydir < 0 ? f.IsWall : f.Vertical) && (dir < 0 ? f.Y1 <= f.Y2 : f.Y1 >= f.Y2) &&
+                    foreach (var fh in group.Footholds.Where(f => (f.Vertical || (ydir < 0 && f.Reversed)) &&
                         FootholdManager.GetCandidateFootholds(f, prevPos, nextPos)))
                     {
-                        if (FootholdManager.Intersects(fh, prevPos, nextPos))
+                        if (IsBlockingContact(fh, prevPos, nextPos, out float time) && time < collisionTime)
                         {
-                            return fh;
+                            selected = fh;
+                            collisionTime = time;
                         }
                     }
                 }
             }
-            return null;
+
+            // 기준 발판에서 이동 방향으로 연결된 다른 그룹의 Wall도 확인
+            if (rayFoothold != null && prevPos.X != nextPos.X)
+            {
+                var fh = dir < 0 ? rayFoothold.PrevFH : rayFoothold.NextFH;
+                this.visitedFootholds.Clear();
+                this.visitedFootholds.Add(rayFoothold.ID);
+                while (fh != null && this.visitedFootholds.Add(fh.ID))
+                {
+                    if (fh.GroupIndex != gi && (fh.Vertical || (ydir < 0 && fh.Reversed)) &&
+                        FootholdManager.GetCandidateFootholds(fh, prevPos, nextPos) &&
+                        IsBlockingContact(fh, prevPos, nextPos, out float time) && time < collisionTime)
+                    {
+                        selected = fh;
+                        collisionTime = time;
+                    }
+                    fh = dir < 0 ? fh.PrevFH : fh.NextFH;
+                }
+            }
+            return selected;
         }
 
         /// <summary>
@@ -1162,50 +1248,138 @@ namespace WzComparerR2.MapRender
         /// </summary>
         /// <param name="prevPos">이전 위치</param>
         /// <param name="nextPos">다음 위치</param>
-        /// <returns>수직 충돌의 발생 여부</returns>
-        private bool CollisionTest(Vector2 prevPos, Vector2 nextPos)
+        /// <param name="dt">검사할 이동 구간의 시간(초)</param>
+        /// <param name="collisionTime">이동 선분에서 최초 충돌 시점의 비율(0~1). 충돌이 없으면 PositiveInfinity.</param>
+        /// <param name="ceiling">상승 중 수직이 아닌 Reversed 발판에 충돌했는지 여부</param>
+        /// <returns>수평 또는 수직 충돌의 발생 여부</returns>
+        private bool CollisionTest(Vector2 prevPos, Vector2 nextPos, float dt, out float collisionTime, out bool ceiling)
         {
-            if (prevPos.Y == nextPos.Y) return false;
+            // 수평 이동시 벽 충돌 체크
+            // 현재 발판 그룹에서 벗어난 경우, 발판 그룹을 재탐색, 아니면 현재 발판 그룹의 수직 발판 대상. next, prev로 이어진 발판도 포함.
+            var useCurFootholdGroup = VRayCastingTestInCurGroup(prevPos, this.curFootholdGroupID) != null;
+            var hfh = HCollisionTest(prevPos, nextPos, useCurFootholdGroup, out float wallTime);
 
-            var dir = prevPos.X > nextPos.X ? -1 : 1;
-            // 수직 발판과 충돌 체크
-            // 현재 발판 그룹에서 벗어난 경우, 발판 그룹을 재탐색, 아니면 현재 발판 그룹의 수직 발판만 대상
-            var useCurFootholdGroup = VRayCastingTestInCurGroup(prevPos, this.curFootholdGroupID);
-            FootholdItem hfh;
-            if ((hfh = HCollisionTest(prevPos, nextPos, useCurFootholdGroup: useCurFootholdGroup)) != null)
-            {
-                HandleHCollision(hfh, prevPos, ref nextPos); // 수평 충돌시 정지
-            }
-
-            // 낙하 중에만 착지 체크
-            if (this.falling)
+            // floating에서 바닥 착지 체크
+            FootholdItem landing = null;
+            float landingTime = float.PositiveInfinity;
+            if (this.floating)
             {
                 foreach (var group in FHManager.AllFootholdGroups.Where(g => FootholdManager.GetCandidateGroups(g, prevPos, nextPos)))
                 {
                     foreach (var fh in group.Footholds.Where(f => !f.IsWall && FootholdManager.GetCandidateFootholds(f, prevPos, nextPos)))
                     {
-                        if (this.downJumpStartY.HasValue)
+                        if (fh == this.fallStartFoothold || !IsBlockingContact(fh, prevPos, nextPos, out float time))
                         {
-                            // 하단 점프는 출발 발판과 출발 높이 이상의 발판을 통과
-                            var slope = (float)(fh.Y2 - fh.Y1) / (fh.X2 - fh.X1);
-                            var delta = nextPos - prevPos;
-                            var denominator = delta.Y - slope * delta.X;
-                            var t = denominator == 0 ? 0 : (fh.Y1 + slope * (prevPos.X - fh.X1) - prevPos.Y) / denominator;
-                            var landingY = prevPos.Y + delta.Y * t;
-                            if (fh == this.downJumpStartFoothold || landingY <= this.downJumpStartY.Value)
+                            continue;
+                        }
+                        float landingX = prevPos.X + (nextPos.X - prevPos.X) * time;
+                        if (IsExcludedJumpEndpoint(fh, landingX))
+                        {
+                            continue;
+                        }
+                        float landingY = prevPos.Y + (nextPos.Y - prevPos.Y) * time;
+                        if (this.downJumpStartY.HasValue && (fh == this.downJumpStartFoothold || landingY <= this.downJumpStartY.Value))
+                        {
+                            continue;
+                        }
+
+                        // 마지막 수직 벽 충돌을 기준으로 반대편 발판 착지 제외
+                        var landingWall = hfh != null && hfh.Vertical && Math.Abs(wallTime - time) <= CollisionTimeTolerance
+                            ? hfh
+                            : this.lastCollidedVerticalWall;
+                        if (landingWall != null && Math.Abs(landingX - landingWall.X1) <= WallContactTolerance)
+                        {
+                            bool validSide = landingWall.LeftWall ? fh.X2 > landingWall.X1 : fh.X1 < landingWall.X1;
+                            if (!validSide)
                             {
                                 continue;
                             }
                         }
-                        if (FootholdManager.Intersects(fh, prevPos, nextPos))
+                        if (time < landingTime)
                         {
-                            HandleFallVCollision(fh); // 착지한 발판으로 curFoothold와 curFootholdGroup 변경
-                            return true;
+                            landing = fh;
+                            landingTime = time;
                         }
                     }
                 }
             }
-            return false;
+
+            // 수평 or 수직 먼저 충돌한 것 검사
+            collisionTime = Math.Min(wallTime, landingTime);
+            ceiling = false;
+            if (float.IsPositiveInfinity(collisionTime))
+            {
+                return false;
+            }
+
+            // 충돌점 확정
+            var contact = Vector2.Lerp(prevPos, nextPos, collisionTime);
+            this.relPos = contact - this.basePos;
+
+            // 벽 충돌 경우
+            bool wallContact = hfh != null && Math.Abs(wallTime - collisionTime) <= CollisionTimeTolerance;
+            if (wallContact)
+            {
+                HandleHCollision(hfh, contact, ref contact);
+                ceiling = hfh.Reversed;
+            }
+
+            // 바닥 충돌 경우
+            if (landing != null && Math.Abs(landingTime - collisionTime) <= CollisionTimeTolerance)
+            {
+                HandleFallVCollision(landing); // 착지한 발판으로 curFoothold와 curFootholdGroup 변경
+                contact.X = MathHelper.Clamp(contact.X, landing.X1, landing.X2);
+                contact.Y = FHManager.GetYOnFoothold(landing, contact.X);
+                this.relPos = contact - this.basePos;
+                ApplyLandingVelocity(dt * (1f - collisionTime));
+                if (wallContact)
+                {
+                    this.hSpeed = 0f;
+                }
+                this.vSpeed = 0f;
+                this.HasMoveTarget = false;
+                SetVerticalState(VerticalState.Stop);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 점프 출발 끝점과 같은 X에서, 반대쪽으로 뻗은 발판의 끝점을 제외합니다.
+        /// </summary>
+        private bool IsExcludedJumpEndpoint(FootholdItem fh, float x)
+        {
+            if (this.jumpStartIndex == 0 || fh.IsWall || Math.Abs(x - this.jumpStartX) > WallContactTolerance)
+            {
+                return false;
+            }
+            return this.jumpStartIndex == 1
+                ? Math.Abs(fh.X2 - this.jumpStartX) <= WallContactTolerance
+                : Math.Abs(fh.X1 - this.jumpStartX) <= WallContactTolerance;
+        }
+
+        /// <summary>
+        /// 이동 방향을 보고 실제로 충돌할 발판인지 확인합니다.
+        /// </summary>
+        private bool IsBlockingContact(FootholdItem fh, Vector2 prevPos, Vector2 nextPos, out float time)
+        {
+            time = 0f;
+            var delta = nextPos - prevPos;
+            if (fh.Vertical)
+            {
+                if (delta.X == 0f || (delta.X < 0f ? !fh.LeftWall || prevPos.X < fh.X1 : !fh.RightWall || prevPos.X > fh.X1))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                float approach = (fh.X2 - fh.X1) * delta.Y - (fh.Y2 - fh.Y1) * delta.X;
+                if (approach <= 0f || (fh.Reversed && delta.Y >= 0f))
+                {
+                    return false;
+                }
+            }
+            return FootholdManager.TryGetIntersectionTime(fh, prevPos, nextPos, out time);
         }
 
         /// <summary>
@@ -1218,6 +1392,9 @@ namespace WzComparerR2.MapRender
 
             this.downJumpStartY = null;
             this.downJumpStartFoothold = null;
+            this.fallStartFoothold = null;
+            this.lastCollidedVerticalWall = null;
+            this.jumpStartIndex = 0;
             SetCurFoothold(fh);
         }
 
@@ -1231,14 +1408,19 @@ namespace WzComparerR2.MapRender
         {
             if (!fh.IsWall) return;
 
+            if (fh.Vertical)
+            {
+                this.lastCollidedVerticalWall = fh;
+            }
             SetHorizontalState(HorizontalState.Stop);
             this.hSpeed = 0;
-            this.relPos.X = prevPos.X - basePos.X;
-            nextPos.X = prevPos.X;
+            nextPos.X = fh.Vertical ? fh.X1 : prevPos.X;
+            this.relPos.X = nextPos.X - this.basePos.X;
             if (fh.Reversed)
             {
-                nextPos.Y = FHManager.GetYOnFoothold(fh, nextPos.X);
+                this.relPos.Y = nextPos.Y - this.basePos.Y;
                 this.vSpeed = 0;
+                SetVerticalState(VerticalState.Fall);
             }
         }
 
@@ -1282,10 +1464,10 @@ namespace WzComparerR2.MapRender
                 var minJumpTriggerDistance = this.jumpTriggerDistance - JumpTriggerDistanceRange;
                 var maxJumpTriggerDistance = this.jumpTriggerDistance + JumpTriggerDistanceRange;
 
-                HashSet<int> hs = new HashSet<int>();
+                this.visitedFootholds.Clear();
                 while (true) // 발판 끝부터 거리 확인
                 {
-                    if (!hs.Add(next)) return;
+                    if (!this.visitedFootholds.Add(next)) return;
                     if (next == 0)
                     {
                         endfh = nextfh;
@@ -1328,7 +1510,7 @@ namespace WzComparerR2.MapRender
             }
         }
 
-        public bool HasPossibleFoothold(Vector2 pos, int dir, int limitX, int minLimitY, int maxLimitY, float horizontalSpeed, float startVSpeed = 0f, bool sameGroup = false)
+        public bool HasPossibleFoothold(Vector2 pos, int dir, int limitX, int minLimitY, int maxLimitY, float horizontalSpeed, float startVSpeed = 0f, bool sameGroup = false, FootholdItem ignoredFoothold = null)
         {
             if (limitX == 0 || maxLimitY - minLimitY == 0) return false;
 
@@ -1337,6 +1519,7 @@ namespace WzComparerR2.MapRender
             var minX = dir < 0 ? pos.X - limitX : pos.X;
             var maxX = dir < 0 ? pos.X : pos.X + limitX;
 
+            var excludedFoothold = ignoredFoothold ?? this.fallStartFoothold;
             var hSpeed = horizontalSpeed;
             var vSpeed = startVSpeed;
             var dt = 1 / 30f; // 30프레임으로 이동경로 시뮬레이션
@@ -1346,7 +1529,8 @@ namespace WzComparerR2.MapRender
             var prevPos = pos;
             var nextPos = pos;
 
-            var candidateGroups = FHManager.AllFootholdGroups.Where(g => (sameGroup ? g.Index == this.curFootholdGroupID : true) && FootholdManager.GetCandidateGroups(g, new Vector2(minX, minY), new Vector2(maxX, maxY))).ToList();
+            var candidateGroups = FHManager.AllFootholdGroups.Where(g => (sameGroup ? g.Index == this.curFootholdGroupID : true) &&
+                FootholdManager.GetCandidateGroups(g, new Vector2(minX, minY), new Vector2(maxX, maxY))).ToList();
             for (int i = 0; i < timestamps; i++)
             {
                 prevPos = nextPos;
@@ -1357,20 +1541,42 @@ namespace WzComparerR2.MapRender
                 vPos += vSpeed * (float)dt;
                 nextPos = new Vector2(hPos, vPos);
 
-                if (HCollisionTest(prevPos, nextPos, useCurFootholdGroup: true) != null) break;
-                if (vSpeed < 0) continue;
-                if ((nextPos.X <= minX) || (nextPos.X >= maxX)) break;
-                if ((nextPos.Y <= minY) || (nextPos.Y >= maxY)) break;
+                var hfh = HCollisionTest(prevPos, nextPos, useCurFootholdGroup: true, out float wallTime);
+                if (vSpeed < 0)
+                {
+                    if (hfh != null)
+                    {
+                        break;
+                    }
+                    continue;
+                }
+                if ((nextPos.X <= minX) || (nextPos.X >= maxX))
+                {
+                    break;
+                }
+                if ((nextPos.Y <= minY) || (nextPos.Y >= maxY))
+                {
+                    break;
+                }
 
+                float landingTime = float.PositiveInfinity;
                 foreach (var group in candidateGroups)
                 {
                     foreach (var fh in group.Footholds)
                     {
-                        if (!fh.IsWall && FootholdManager.Intersects(fh, prevPos, nextPos))
+                        if (!fh.IsWall && fh != excludedFoothold && IsBlockingContact(fh, prevPos, nextPos, out float time) && time < landingTime)
                         {
-                            return true;
+                            landingTime = time;
                         }
                     }
+                }
+                if (!float.IsPositiveInfinity(landingTime) && landingTime <= wallTime + CollisionTimeTolerance)
+                {
+                    return true;
+                }
+                if (hfh != null)
+                {
+                    break;
                 }
             }
             return false;
@@ -1399,15 +1605,39 @@ namespace WzComparerR2.MapRender
             }
         }
 
+        /// <summary>
+        /// 점프 시작 지점이 발판 끝인지 기록합니다.
+        /// </summary>
+        private void MarkJumpEndpoint()
+        {
+            this.jumpStartIndex = 0;
+            var curfh = this.curFoothold;
+            if (curfh != null && !curfh.IsWall)
+            {
+                if (Math.Abs(this.CurPos.X - curfh.X1) <= WallContactTolerance)
+                {
+                    this.jumpStartX = curfh.X1;
+                    this.jumpStartIndex = 1;
+                }
+                else if (Math.Abs(this.CurPos.X - curfh.X2) <= WallContactTolerance)
+                {
+                    this.jumpStartX = curfh.X2;
+                    this.jumpStartIndex = 2;
+                }
+            }
+        }
+
         private void DoJump()
         {
+            MarkJumpEndpoint();
+
+            // 경사 발판에서 점프 시 수평 속도 보정
             float normal = this.curFoothold?.SlopeNormalFactor ?? 1f;
             if (this.grounded && normal > 0f)
             {
                 this.hSpeed /= normal;
             }
-            this.downJumpStartY = null;
-            this.downJumpStartFoothold = null;
+
             this.vSpeed = -JumpSpeed;
             this.curFoothold = null;
             SetVerticalState(VerticalState.Jump);
@@ -1421,12 +1651,15 @@ namespace WzComparerR2.MapRender
                 return;
             }
 
+            MarkJumpEndpoint();
+
             var pos = this.CurPos;
             var group = FHManager.GetGroupByIndex(this.curFootholdGroupID);
             var startY = this.curFoothold == null ? pos.Y : FHManager.GetYOnFoothold(this.curFoothold, pos.X);
             var hasBelowFoothold = group != null && group.Footholds.Any(fh =>
                 !fh.IsWall && fh != this.curFoothold && pos.X >= fh.FootholdArea.Left && pos.X <= fh.FootholdArea.Right &&
-                FHManager.GetYOnFoothold(fh, pos.X) >= startY + 1 && FHManager.GetYOnFoothold(fh, pos.X) <= startY + 75);
+                !IsExcludedJumpEndpoint(fh, pos.X) &&
+                FHManager.GetYOnFoothold(fh, pos.X) >= startY + 1 && FHManager.GetYOnFoothold(fh, pos.X) <= startY + MaxDownJumpHeight);
             if (!hasBelowFoothold)
             {
                 DoJump();
@@ -1443,6 +1676,8 @@ namespace WzComparerR2.MapRender
 
         private void DoFall()
         {
+            this.jumpStartIndex = 0;
+            this.fallStartFoothold = this.curFoothold;
             this.curFoothold = null;
             SetVerticalState(VerticalState.Fall);
         }
@@ -1691,10 +1926,10 @@ namespace WzComparerR2.MapRender
                 int min = fh.FootholdArea.Left + 20;
                 int max = fh.FootholdArea.Right - 20;
 
-                HashSet<int> hs = new HashSet<int>();
+                this.visitedFootholds.Clear();
                 while (true)
                 {
-                    if (!hs.Add(prevfh.ID)) break;
+                    if (!this.visitedFootholds.Add(prevfh.ID)) break;
                     if (prevfh.PrevFH != null && prevfh.PrevFH.Flat)
                     {
                         prevfh = prevfh.PrevFH;
@@ -1702,10 +1937,10 @@ namespace WzComparerR2.MapRender
                     }
                     else break;
                 }
-                hs.Clear();
+                this.visitedFootholds.Clear();
                 while (true)
                 {
-                    if (!hs.Add(nextfh.ID)) break;
+                    if (!this.visitedFootholds.Add(nextfh.ID)) break;
                     if (nextfh.NextFH != null && nextfh.NextFH.Flat)
                     {
                         nextfh = nextfh.NextFH;
