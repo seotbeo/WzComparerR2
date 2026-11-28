@@ -19,11 +19,15 @@ using static WzComparerR2.MapRender.UI.TooltipHelper;
 using TextureBlock = WzComparerR2.MapRender.UI.UIGraphics.RenderBlock<Microsoft.Xna.Framework.Graphics.Texture2D>;
 using WzComparerR2.Config;
 using WzComparerR2.CharaSim;
+using WzComparerR2.AvatarCommon;
 
 namespace WzComparerR2.MapRender.UI
 {
-    class Tooltip2
+    class Tooltip2 : IDisposable
     {
+        private readonly Dictionary<UIWorldMap2.MapLifeTooltip, MapLifeTooltipData> mapLifeTooltipCache = new Dictionary<UIWorldMap2.MapLifeTooltip, MapLifeTooltipData>();
+        private readonly LinkedList<UIWorldMap2.MapLifeTooltip> mapLifeImageUsage = new LinkedList<UIWorldMap2.MapLifeTooltip>();
+
         public Tooltip2(ContentManager content)
         {
             this.Content = content;
@@ -130,13 +134,17 @@ namespace WzComparerR2.MapRender.UI
             {
                 return DrawItem(gameTime, env, (SkillItem)target);
             }
-            else if (target is UIWorldMap.MapSpotTooltip)
+            else if (target is UIWorldMap2.MapLifeTooltip lifeTooltip)
             {
-                return DrawItem(gameTime, env, (UIWorldMap.MapSpotTooltip)target);
+                return DrawItem(env, lifeTooltip);
             }
-            else if (target is UIWorldMap.MapLinkTooltip)
+            else if (target is UIWorldMap2.MapSpotTooltip)
             {
-                return DrawItem(gameTime, env, (UIWorldMap.MapLinkTooltip)target);
+                return DrawItem(gameTime, env, (UIWorldMap2.MapSpotTooltip)target);
+            }
+            else if (target is UIWorldMap2.MapLinkTooltip)
+            {
+                return DrawItem(gameTime, env, (UIWorldMap2.MapLinkTooltip)target);
             }
             else if (target is string)
             {
@@ -147,6 +155,223 @@ namespace WzComparerR2.MapRender.UI
                 return DrawPair(gameTime, env, (KeyValuePair<string, string>)target);
             }
             return new TooltipContent();
+        }
+
+        private TooltipContent DrawItem(RenderEnv env, UIWorldMap2.MapLifeTooltip item)
+        {
+            var data = this.GetMapLifeTooltipData(env.GraphicsDevice, item);
+            var font = env.Fonts.DefaultFont;
+            var blocks = new List<TextBlock>();
+            var textures = new List<TextureBlock>();
+            float textX = 0;
+            float imageHeight = 0;
+            if (data.Texture != null)
+            {
+                textures.Add(new TextureBlock(data.Texture, new Rectangle(0, 2, data.Texture.Width, data.Texture.Height)));
+                textX = data.Texture.Width + 5;
+                imageHeight = data.Texture.Height + 2;
+            }
+
+            StringResult nameResult = null;
+            if (item.Type == LifeItem.LifeType.Mob)
+            {
+                this.StringLinker?.StringMob.TryGetValue(item.ID, out nameResult);
+            }
+            else
+            {
+                this.StringLinker?.StringNpc.TryGetValue(item.ID, out nameResult);
+            }
+            string name = nameResult?.Name ?? item.ID.ToString();
+            if (item.Type == LifeItem.LifeType.Mob)
+            {
+                name += $"(Lv.{item.LevelText})";
+            }
+
+            blocks.Add(new TextBlock
+            {
+                Font = font,
+                Text = name,
+                Position = new Vector2(textX, 2),
+                ForeColor = item.Type == LifeItem.LifeType.Mob ? new Color(255, 0, 102) : new Color(102, 255, 255),
+            });
+
+            var nameSize = font.MeasureString(name);
+            float width = textX + Math.Max(160, nameSize.X);
+            float textHeight = nameSize.Y + 2;
+
+            var locationNames = new List<string>();
+            foreach (int mapID in data.MapIDs)
+            {
+                StringResult mapResult = null;
+                this.StringLinker?.StringMap.TryGetValue(mapID, out mapResult);
+                locationNames.Add(mapResult?["mapName"] ?? mapID.ToString());
+            }
+            locationNames = locationNames.Distinct().ToList();
+
+            bool twoColumns = locationNames.Count >= 10;
+            width = Math.Max(width, textX + (twoColumns ? 320 : 160));
+            var compactFont = EmptyKeys.UserInterface.Engine.Instance.Renderer.CreateFont(font);
+            for (int i = 0; i < locationNames.Count; i++)
+            {
+                string location = "- " + locationNames[i];
+                location = UIHelper.CompactText(location, 158, compactFont);
+                int column = twoColumns ? i % 2 : 0;
+                int row = twoColumns ? i / 2 : i;
+                var position = new Vector2(textX + column * 160, 23 + row * 18);
+                blocks.Add(new TextBlock
+                {
+                    Font = font,
+                    Text = location,
+                    Position = position,
+                    ForeColor = new Color(209, 255, 50),
+                });
+                var locationSize = font.MeasureString(location);
+                width = Math.Max(width, position.X + locationSize.X);
+                textHeight = Math.Max(textHeight, position.Y + locationSize.Y);
+            }
+
+            return new TooltipContent
+            {
+                blocks = blocks,
+                textures = textures,
+                size = new Vector2(width, Math.Max(imageHeight, textHeight) + 2),
+            };
+        }
+
+        private MapLifeTooltipData GetMapLifeTooltipData(GraphicsDevice graphicsDevice, UIWorldMap2.MapLifeTooltip item)
+        {
+            if (!this.mapLifeTooltipCache.TryGetValue(item, out var data))
+            {
+                data = new MapLifeTooltipData();
+                string locationPath = item.Type == LifeItem.LifeType.Mob ? "Etc/MobLocation.img/" : "Etc/NpcLocation.img/";
+                var locationNode = PluginManager.FindWz(locationPath + item.ID);
+                if (locationNode != null)
+                {
+                    foreach (var node in locationNode.Nodes)
+                    {
+                        int? mapID = null;
+                        if (item.Type == LifeItem.LifeType.Mob)
+                        {
+                            mapID = node.GetValueEx<int?>(null);
+                        }
+                        else if (int.TryParse(node.Text, out int npcMapID))
+                        {
+                            mapID = npcMapID;
+                        }
+                        if (mapID.HasValue)
+                        {
+                            data.MapIDs.Add(mapID.Value);
+                        }
+                    }
+                }
+                this.mapLifeTooltipCache.Add(item, data);
+            }
+            if (!data.ImageLoaded)
+            {
+                data.Texture = this.LoadMapLifeTexture(graphicsDevice, item);
+                data.ImageLoaded = true;
+                if (data.Texture != null)
+                {
+                    data.ImageUsage = this.mapLifeImageUsage.AddLast(item);
+                    const int maxImageCount = 32;
+                    if (this.mapLifeImageUsage.Count > maxImageCount)
+                    {
+                        var oldest = this.mapLifeImageUsage.First;
+                        var oldData = this.mapLifeTooltipCache[oldest.Value];
+                        oldData.Texture.Dispose();
+                        oldData.Texture = null;
+                        oldData.ImageLoaded = false;
+                        oldData.ImageUsage = null;
+                        this.mapLifeImageUsage.RemoveFirst();
+                    }
+                }
+            }
+            else if (data.ImageUsage != null)
+            {
+                this.mapLifeImageUsage.Remove(data.ImageUsage);
+                this.mapLifeImageUsage.AddLast(data.ImageUsage);
+            }
+            return data;
+        }
+
+        private Texture2D LoadMapLifeTexture(GraphicsDevice graphicsDevice, UIWorldMap2.MapLifeTooltip item)
+        {
+            if (item.Type == LifeItem.LifeType.Mob)
+            {
+                using (var mob = Mob.CreateFromNode(PluginManager.FindWz($"Mob/{item.ID:D7}.img"), PluginManager.FindWz))
+                {
+                    if (mob == null)
+                    {
+                        return null;
+                    }
+                    return this.LoadMapLifeAvatarTexture(graphicsDevice, mob.AvatarLook)
+                        ?? mob.Default.Bitmap?.ToTexture(graphicsDevice);
+                }
+            }
+            using (var npc = Npc.CreateFromNode(PluginManager.FindWz($"Npc/{item.ID:D7}.img"), PluginManager.FindWz))
+            {
+                if (npc == null)
+                {
+                    return null;
+                }
+                return this.LoadMapLifeAvatarTexture(graphicsDevice, npc.Component)
+                    ?? npc.Default.Bitmap?.ToTexture(graphicsDevice);
+            }
+        }
+
+        private Texture2D LoadMapLifeAvatarTexture(GraphicsDevice graphicsDevice, Wz_Node lookNode)
+        {
+            if (lookNode == null)
+            {
+                return null;
+            }
+
+            var avatar = new AvatarCanvasManager();
+            try
+            {
+                foreach (var node in lookNode.Nodes)
+                {
+                    switch (node.Text)
+                    {
+                        case "skin":
+                            avatar.AddBodyFromSkin(node.GetValueEx(0));
+                            break;
+                        case "ear":
+                            avatar.SetEarType(node.GetValueEx(0));
+                            break;
+                        default:
+                            avatar.AddGear(node.GetValueEx(0));
+                            break;
+                    }
+                }
+                using (var bitmap = avatar.GetBitmapOrigin().Bitmap)
+                {
+                    return bitmap?.ToTexture(graphicsDevice);
+                }
+            }
+            finally
+            {
+                avatar.ClearCanvas();
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var data in this.mapLifeTooltipCache.Values)
+            {
+                data.Texture?.Dispose();
+            }
+            this.mapLifeTooltipCache.Clear();
+            this.mapLifeImageUsage.Clear();
+            this.TooltipTarget = null;
+        }
+
+        private sealed class MapLifeTooltipData
+        {
+            public List<int> MapIDs { get; } = new List<int>();
+            public Texture2D Texture { get; set; }
+            public bool ImageLoaded { get; set; }
+            public LinkedListNode<UIWorldMap2.MapLifeTooltip> ImageUsage { get; set; }
         }
 
         private TooltipContent DrawItem(GameTime gameTime, RenderEnv env, LifeItem item)
@@ -424,7 +649,7 @@ namespace WzComparerR2.MapRender.UI
             return new TooltipContent() { blocks = blocks, size = size };
         }
 
-        private TooltipContent DrawItem(GameTime gameTime, RenderEnv env, UIWorldMap.MapSpotTooltip item)
+        private TooltipContent DrawItem(GameTime gameTime, RenderEnv env, UIWorldMap2.MapSpotTooltip item)
         {
             var blocks = new List<TextBlock>();
             var textures = new List<TextureBlock>();
@@ -443,6 +668,8 @@ namespace WzComparerR2.MapRender.UI
 
                 if (!spot.NoTooltip)
                 {
+                    UIWorldMap2.MapSpotInfo mapSpotInfo = spot.MapSpotInfo;
+                    /*
                     HashSet<int> mobs = new HashSet<int>();
                     HashSet<int> npcs = new HashSet<int>();
                     //TODO: caching mobs level.
@@ -480,27 +707,39 @@ namespace WzComparerR2.MapRender.UI
                             }
                         }
                     }
+                    */
 
+                    spotBarrier = mapSpotInfo.Barrier;
+                    spotBarrierArc = mapSpotInfo.BarrierArc;
+                    spotBarrierAut = mapSpotInfo.BarrierAut;
+                    var mobs = mapSpotInfo.MobList;
+                    var npcs = mapSpotInfo.NpcList;
                     if (mobs.Count > 0)
                     {
-                        foreach (var mobID in mobs)
+                        foreach (var kv in mobs)
                         {
+                            var mobID = kv.Key;
+                            var levelDesc = kv.Value;
                             this.StringLinker?.StringMob.TryGetValue(mobID, out sr);
-                            var mobLevel = PluginManager.FindWz(string.Format("Mob/{0:D7}.img/info/level", mobID)).GetValueEx<int>(0);
-                            var mobDescLevelForWorldMap = PluginManager.FindWz(string.Format("Mob/{0:D7}.img/info/descLevelforWorldmap", mobID)).GetValueEx<string>(null);
-                            string mobText = sr != null ? string.Format("{0}(Lv.{1})", sr.Name, mobDescLevelForWorldMap ?? mobLevel.ToString()) : mobID.ToString();
+                            //var mobLevel = PluginManager.FindWz(string.Format("Mob/{0:D7}.img/info/level", mobID)).GetValueEx<int>(0);
+                            //var mobDescLevelForWorldMap = PluginManager.FindWz(string.Format("Mob/{0:D7}.img/info/descLevelforWorldmap", mobID)).GetValueEx<string>(null);
+                            //string mobText = sr != null ? string.Format("{0}(Lv.{1})", sr.Name, mobDescLevelForWorldMap ?? mobLevel.ToString()) : mobID.ToString();
+                            string mobText = sr != null ? string.Format("{0}(Lv.{1})", sr.Name, levelDesc) : mobID.ToString();
                             mobNames.Add(mobText);
                         }
                     }
                     if (npcs.Count > 0)
                     {
-                        foreach (var npcID in npcs)
+                        foreach (var kv in npcs)
                         {
+                            if (kv.Value) continue; // hide
+                            var npcID = kv.Key;
                             this.StringLinker?.StringNpc.TryGetValue(npcID, out sr);
                             string npcText = sr?.Name ?? npcID.ToString();
                             npcNames.Add(npcText);
                         }
                         npcNames = npcNames.Distinct().ToList();
+                        /*
                         foreach (var npcID in npcs)
                         {
                             this.StringLinker?.StringNpc.TryGetValue(npcID, out sr);
@@ -513,6 +752,7 @@ namespace WzComparerR2.MapRender.UI
                                 npcNames[npcNames.IndexOf(npcText)] = "";
                             }
                         }
+                        */
                     }
                 }
 
@@ -621,6 +861,7 @@ namespace WzComparerR2.MapRender.UI
                     current.Y += 8;
 
                     //怪物列表
+                    /*
                     Texture2D icon;
                     Color color;
                     if (spotBarrier > 0 || spotBarrierArc > 0 || spotBarrierAut > 0)
@@ -645,6 +886,21 @@ namespace WzComparerR2.MapRender.UI
                         });
                         current.Y += 18;
                     }
+                    */
+                    Texture2D icon = Content.Load<Texture2D>(nameof(MRes.UIWindow_img_ToolTip_WorldMap_Mob));
+                    Color color = new Color(255, 0, 102);
+                    part3.Add(new TextureBlock(icon, new Rectangle(-1, (int)current.Y - 2, 0, 0)));
+                    foreach (var mobName in mobNames)
+                    {
+                        part3.Add(new TextBlock()
+                        {
+                            Font = font,
+                            Text = mobName,
+                            Position = new Vector2(19, current.Y),
+                            ForeColor = color
+                        });
+                        current.Y += 18;
+                    }
                 }
 
                 //绘制npc
@@ -657,12 +913,39 @@ namespace WzComparerR2.MapRender.UI
                     current.Y += 8;
 
                     //npc列表
+                    /*
                     Texture2D icon = Content.Load<Texture2D>(nameof(MRes.UIWindow_img_ToolTip_WorldMap_Npc));
                     Color color = new Color(119, 204, 255);
                     part4.Add(new TextureBlock(icon, new Rectangle(0, (int)current.Y + 1, 0, 0)));
                     for (int i = 0; i < npcNames.Count; i++)
                     {
                         var pos = new Vector2(15, current.Y);
+                        if (i % 2 == 1 && drawNpcColumnWidth != null)
+                        {
+                            pos.X += 10 + drawNpcColumnWidth.Value;
+                        }
+
+                        part4.Add(new TextBlock()
+                        {
+                            Font = font,
+                            Text = npcNames[i],
+                            Position = pos,
+                            ForeColor = color
+                        });
+
+                        if (i == npcNames.Count - 1 || drawNpcColumnWidth == null || i % 2 == 1)
+                        {
+                            current.X = 0;
+                            current.Y += 18;
+                        }
+                    }
+                    */
+                    Texture2D icon = Content.Load<Texture2D>(nameof(MRes.UIWindow_img_ToolTip_WorldMap_Npc));
+                    Color color = new Color(102, 255, 255);
+                    part4.Add(new TextureBlock(icon, new Rectangle(-1, (int)current.Y - 2, 0, 0)));
+                    for (int i = 0; i < npcNames.Count; i++)
+                    {
+                        var pos = new Vector2(19, current.Y);
                         if (i % 2 == 1 && drawNpcColumnWidth != null)
                         {
                             pos.X += 10 + drawNpcColumnWidth.Value;
@@ -784,13 +1067,24 @@ namespace WzComparerR2.MapRender.UI
             return new TooltipContent() { blocks = blocks, size = size };
         }
 
-        private TooltipContent DrawItem(GameTime gameTime, RenderEnv env, UIWorldMap.MapLinkTooltip item)
+        private TooltipContent DrawItem(GameTime gameTime, RenderEnv env, UIWorldMap2.MapLinkTooltip item)
         {
             var blocks = new List<TextBlock>();
             Vector2 size = Vector2.Zero;
             Vector2 current = Vector2.Zero;
 
             string tooltip = item.Link.Tooltip, desc = item.Link.Desc;
+
+            if (string.IsNullOrEmpty(desc))
+            {
+                if (!string.IsNullOrEmpty(tooltip))
+                {
+                    blocks.Add(PrepareTextLine(env.Fonts.DefaultFont, tooltip, ref current, Color.White, ref size.X));
+                }
+                size.Y = current.Y;
+                return new TooltipContent() { blocks = blocks, size = size };
+            }
+
             float titleWidth = 0;
 
             if (!string.IsNullOrEmpty(tooltip))
@@ -799,7 +1093,7 @@ namespace WzComparerR2.MapRender.UI
                 titleWidth = size.X;
                 current.Y += 6;
             }
-            if (!string.IsNullOrEmpty(desc))
+            //if (!string.IsNullOrEmpty(desc))
             {
                 blocks.Add(PrepareTextLine(env.Fonts.TooltipContentFont, desc, ref current, Color.White, ref size.X));
             }

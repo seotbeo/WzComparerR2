@@ -22,6 +22,7 @@ using MathHelper = Microsoft.Xna.Framework.MathHelper;
 
 namespace WzComparerR2.MapRender.UI
 {
+    [Obsolete("Use UIWorldMap2 instead.")]
     class UIWorldMap : WindowEx
     {
         public static readonly DependencyProperty CurrentWorldMapProperty = DependencyProperty.Register("CurrentWorldMap", typeof(WorldMapInfo), typeof(UIWorldMap), new FrameworkPropertyMetadata(null));

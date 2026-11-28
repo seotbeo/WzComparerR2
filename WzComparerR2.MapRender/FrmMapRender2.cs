@@ -209,6 +209,7 @@ namespace WzComparerR2.MapRender
 
             //init UI teleport
             this.ui.Teleport.Sl = this.StringLinker;
+            this.ui.WorldMap.StringLinker = this.StringLinker;
         }
 
         protected override void OnActivated(object sender, EventArgs args)
@@ -635,7 +636,7 @@ namespace WzComparerR2.MapRender
             wnd.Top = (int)Math.Max(0, (this.ui.Height - wnd.Height) / 2);
         }
 
-        private void WorldMap_MapSpotClick(object sender, UIWorldMap.MapSpotEventArgs e)
+        private void WorldMap_MapSpotClick(object sender, UIWorldMap2.MapSpotEventArgs e)
         {
             int mapID = e.MapID;
 
@@ -1702,6 +1703,7 @@ namespace WzComparerR2.MapRender
             }
             this.ui.Minimap.CameraRegionVisible = config.Minimap_CameraRegionVisible;
             this.ui.WorldMap.UseImageNameAsInfoName = config.WorldMap_UseImageNameAsInfoName;
+            this.ui.WorldMap.MapArea.ShowPathImage = config.WorldMap_ShowPathImage;
             this.batcher.D2DEnabled = config.UseD2dRenderer;
             (this.Content as WcR2ContentManager).UseD2DFont = config.UseD2dRenderer;
             this.ForceCaptureWithResolution = config.ForceCaptureWithResolution;
@@ -1729,6 +1731,7 @@ namespace WzComparerR2.MapRender
             model.ScreenshotBackgroundColor = config.ScreenshotBackgroundColor;
             model.Minimap_CameraRegionVisible = this.ui.Minimap.CameraRegionVisible;
             model.WorldMap_UseImageNameAsInfoName = this.ui.WorldMap.UseImageNameAsInfoName;
+            model.WorldMap_ShowPathImage = this.ui.WorldMap.MapArea.ShowPathImage;
             model.ForceCaptureWithResolution = config.ForceCaptureWithResolution;
             model.ShowFootholdBoundary = config.ShowFootholdBoundary;
             model.EnableMobMovement = config.EnableMobMovement;
@@ -1751,6 +1754,7 @@ namespace WzComparerR2.MapRender
             config.ScreenshotBackgroundColor = model.ScreenshotBackgroundColor;
             config.Minimap_CameraRegionVisible = model.Minimap_CameraRegionVisible;
             config.WorldMap_UseImageNameAsInfoName = model.WorldMap_UseImageNameAsInfoName;
+            config.WorldMap_ShowPathImage = model.WorldMap_ShowPathImage;
             config.ForceCaptureWithResolution = model.ForceCaptureWithResolution;
             config.ShowFootholdBoundary = model.ShowFootholdBoundary;
             config.EnableMobMovement = model.EnableMobMovement;
@@ -1816,6 +1820,7 @@ namespace WzComparerR2.MapRender
                 ClearSoundEffects();
                 this.Timer.Clear();
                 this.mapData?.DisposeParticleResources();
+                this.tooltip?.Dispose();
                 this.resLoader?.Unload();
                 this.ui?.UnloadContents();
                 this.Content.Unload();
@@ -1834,6 +1839,7 @@ namespace WzComparerR2.MapRender
                 return;
             }
 
+            this.ui?.WorldMap.CloseDropDowns();
             this.batcher?.Dispose();
             this.batcher = null;
             this.renderEnv?.Dispose();

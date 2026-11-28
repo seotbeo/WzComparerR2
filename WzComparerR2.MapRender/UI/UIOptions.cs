@@ -431,6 +431,7 @@ namespace WzComparerR2.MapRender.UI
         {
             Grid grid = new Grid();
             grid.RowDefinitions.Add(new RowDefinition() { Height = new GridLength(24, GridUnitType.Pixel) });
+            grid.RowDefinitions.Add(new RowDefinition() { Height = new GridLength(24, GridUnitType.Pixel) });
             grid.ColumnDefinitions.Add(new ColumnDefinition());
             grid.ColumnDefinitions.Add(new ColumnDefinition());
 
@@ -442,6 +443,15 @@ namespace WzComparerR2.MapRender.UI
             Grid.SetColumn(chk1, 0);
             Grid.SetColumnSpan(chk1, 2);
             grid.Children.Add(chk1);
+
+            CheckBox chk2 = new CheckBox();
+            chk2.Content = "path 이미지 표시";
+            chk2.Background = Brushes.Gray;
+            chk2.SetBinding(CheckBox.IsCheckedProperty, new Binding(nameof(UIOptionsDataModel.WorldMap_ShowPathImage)));
+            Grid.SetRow(chk2, 1);
+            Grid.SetColumn(chk2, 0);
+            Grid.SetColumnSpan(chk2, 2);
+            grid.Children.Add(chk2);
 
             return grid;
         }
@@ -693,6 +703,7 @@ namespace WzComparerR2.MapRender.UI
         private bool _topBarVisible;
         private bool _minimap_cameraRegionVisible;
         private bool _worldmap_useImageNameAsInfoName;
+        private bool _worldmap_showPathImage;
         private bool _forceCaptureWithResolution;
         private bool _showFootholdBoundary;
         private bool _enableMobMovement;
@@ -785,6 +796,12 @@ namespace WzComparerR2.MapRender.UI
         {
             get { return this._worldmap_useImageNameAsInfoName; }
             set { base.SetProperty(ref this._worldmap_useImageNameAsInfoName, value); }
+        }
+
+        public bool WorldMap_ShowPathImage
+        {
+            get { return this._worldmap_showPathImage; }
+            set { base.SetProperty(ref this._worldmap_showPathImage, value); }
         }
 
         public bool ForceCaptureWithResolution
