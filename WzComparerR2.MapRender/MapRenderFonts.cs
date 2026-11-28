@@ -6,6 +6,10 @@ using System.Drawing;
 using Microsoft.Xna.Framework.Content;
 using WzComparerR2.Rendering;
 using WzComparerR2.MapRender.Config;
+using WzComparerR2.MapRender.UI;
+using Engine = EmptyKeys.UserInterface.Engine;
+using FontBase = EmptyKeys.UserInterface.Media.FontBase;
+using GearGraphics = WzComparerR2.CharaSimControl.GearGraphics;
 
 namespace WzComparerR2.MapRender
 {
@@ -20,6 +24,24 @@ namespace WzComparerR2.MapRender
         {
             string assetName = string.Join(",", familyName, size, style);
             return assetName;
+        }
+
+        public static FontBase MDMoris9Font11
+        {
+            get
+            {
+                var assetManager = (WcR2AssetManager)Engine.Instance.AssetManager;
+                return assetManager.LoadGdiFont(GearGraphics.EquipMDMoris9Font, 11);
+            }
+        }
+
+        public static FontBase NanumGothicExtraBold15
+        {
+            get
+            {
+                var assetManager = (WcR2AssetManager)Engine.Instance.AssetManager;
+                return assetManager.LoadGdiFont(GearGraphics.AchievementTitleFont ?? GearGraphics.ItemNameFont2, 15);
+            }
         }
 
         public MapRenderFonts()

@@ -10,8 +10,21 @@ using EmptyKeys.UserInterface.Themes;
 using EmptyKeys.UserInterface.Media.Imaging;
 using MRes = WzComparerR2.MapRender.Properties.Resources;
 
-namespace WzComparerR2.MapRender.UI
+namespace WzComparerR2.MapRender.UI.Styles
 {
+    enum ButtonStyle
+    {
+        WorldMap_Close,
+        WorldMap_GoToCurrentMap,
+        WorldMap_GoToUpperWorldMap,
+        WorldMap_Navigation,
+        WorldMap_BookMark,
+        WorldMap_Search,
+        WorldMap_NavigationStart,
+        WorldMap_Teleport,
+        WorldMap_PremiumTeleport1,
+    }
+
     static class MapRenderButtonStyle
     {
         public static Style CreateMapRenderButtonStyle()
@@ -98,6 +111,78 @@ namespace WzComparerR2.MapRender.UI
                 default:
                     return null;
             }
+        }
+
+        public static ImageButton Create(ButtonStyle item)
+        {
+            switch (item)
+            {
+                case ButtonStyle.WorldMap_BookMark:
+                    return CreateWorldMapButton("bookMark");
+                case ButtonStyle.WorldMap_Close:
+                    return CreateWorldMapButton("close");
+                case ButtonStyle.WorldMap_GoToCurrentMap:
+                    return CreateWorldMapButton("goToCurrentMap");
+                case ButtonStyle.WorldMap_GoToUpperWorldMap:
+                    return CreateWorldMapButton("goToUpperWorldMap");
+                case ButtonStyle.WorldMap_Navigation:
+                    return CreateWorldMapButton("navigation");
+                case ButtonStyle.WorldMap_Search:
+                    return CreateWorldMapButton("search");
+                case ButtonStyle.WorldMap_NavigationStart:
+                    return CreateWorldMapInfoButton("navigationStart");
+                case ButtonStyle.WorldMap_Teleport:
+                    return CreateWorldMapInfoButton("teleport");
+                case ButtonStyle.WorldMap_PremiumTeleport1:
+                    return CreateWorldMapInfoButton("premiumTeleport1");
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(item));
+            }
+        }
+
+        private static ImageButton CreateWorldMapButton(string name)
+        {
+            const string assetPrefix = "UIMap_img_WorldMap_button_";
+            string assetName = assetPrefix + name;
+            return CreateImageButton(assetName + "_normal_0", assetName + "_mouseOver_0", assetName + "_pressed_0", assetName + "_disabled_0");
+        }
+
+        private static ImageButton CreateWorldMapInfoButton(string name)
+        {
+            const string assetPrefix = "UIMap_img_WorldMap_mapInfo_button_";
+            string assetName = assetPrefix + name;
+            return CreateImageButton(assetName + "_normal_0", assetName + "_mouseOver_0", assetName + "_pressed_0", assetName + "_disabled_0");
+        }
+
+        private static ImageButton CreateImageButton(string normalAsset, string hoverAsset, string pressedAsset, string disabledAsset)
+        {
+            var normal = LoadImage(normalAsset);
+            var hover = LoadImage(hoverAsset);
+            var pressed = LoadImage(pressedAsset);
+            var button = new ImageButton
+            {
+                Style = ImageButtonStyle.CreateImageButtonStyle(),
+                ClickMode = ClickMode.Release,
+                Width = normal.Texture.Width,
+                Height = normal.Texture.Height,
+                ImageNormal = normal,
+                ImageHover = hover,
+                ImagePressed = pressed,
+                ImageDisabled = LoadImage(disabledAsset),
+            };
+
+            button.IsEnabledChanged += (_, _) =>
+            {
+                button.ImageNormal = button.IsEnabled ? normal : button.ImageDisabled;
+                button.ImageHover = button.IsEnabled ? hover : button.ImageDisabled;
+                button.ImagePressed = button.IsEnabled ? pressed : button.ImageDisabled;
+            };
+            return button;
+        }
+
+        private static BitmapImage LoadImage(string assetName)
+        {
+            return new BitmapImage { Texture = Engine.Instance.AssetManager.LoadTexture(null, assetName) };
         }
 
         private static Setter[] CreateButtonSetters(float width, float height,

@@ -10,6 +10,7 @@ using EmptyKeys.UserInterface.Media;
 using EmptyKeys.UserInterface.Media.Effects;
 using EmptyKeys.UserInterface.Themes;
 using EmptyKeys.UserInterface.Data;
+using WzComparerR2.MapRender.UI.Styles;
 using Res = CharaSimResource.Resource;
 using MRes = WzComparerR2.MapRender.Properties.Resources;
 using WzComparerR2.Config;
@@ -33,7 +34,7 @@ namespace WzComparerR2.MapRender.UI
         public ContentPresenter ContentControl { get; private set; }
         public UIMirrorFrame MirrorFrame { get; private set; }
         public UIMinimap2 Minimap { get; private set; }
-        public UIWorldMap WorldMap { get; private set; }
+        public UIWorldMap2 WorldMap { get; private set; }
         public UITopBar TopBar { get; private set; }
         public UIChatBox ChatBox { get; private set; }
         public UITeleport Teleport { get; private set; }
@@ -61,7 +62,7 @@ namespace WzComparerR2.MapRender.UI
             this.Minimap = minimap;
             this.Windows.Add(minimap);
 
-            var worldmap = new UIWorldMap();
+            var worldmap = new UIWorldMap2();
             worldmap.Parent = this;
             worldmap.Hide();
             worldmap.Visible += Worldmap_Visible;
@@ -111,7 +112,7 @@ namespace WzComparerR2.MapRender.UI
 
         private void Worldmap_Visible(object sender, RoutedEventArgs e)
         {
-            UIWorldMap wnd = sender as UIWorldMap;
+            var wnd = (UIWorldMap2)sender;
             wnd.Left = (int)Math.Max(0, (this.Width - wnd.Width) / 2);
             wnd.Top = (int)Math.Max(0, (this.Height - wnd.Height) / 2);
 
@@ -229,6 +230,7 @@ namespace WzComparerR2.MapRender.UI
             ImageManager.Instance.ClearCache();
             SoundManager.Instance.ClearCache();
             EffectManager.Instance.ClearCache();
+            UIHelper.ClearTextBrushCache();
             FontManager.DefaultFont = null;
         }
 

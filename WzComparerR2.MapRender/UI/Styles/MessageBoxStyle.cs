@@ -8,7 +8,7 @@ using EmptyKeys.UserInterface.Controls;
 using EmptyKeys.UserInterface.Data;
 using EmptyKeys.UserInterface.Themes;
 
-namespace WzComparerR2.MapRender.UI
+namespace WzComparerR2.MapRender.UI.Styles
 {
     static class MessageBoxStyle
     {

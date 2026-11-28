@@ -14,6 +14,7 @@ namespace WzComparerR2.Text
         }
 
         public bool WordWrapEnabled { get; set; }
+        public bool CharacterWrapEnabled { get; set; }
         public int StrictlyAlignLeft { get; set; }
         protected StringBuilder sb;
         protected TFont font;
@@ -143,7 +144,7 @@ namespace WzComparerR2.Text
                             break;
 
                         default:
-                            if (this.WordWrapEnabled)
+                            if (this.WordWrapEnabled && !this.CharacterWrapEnabled)
                             {
                                 while (++i < i0)
                                 {
@@ -282,7 +283,7 @@ namespace WzComparerR2.Text
                     if (!(run.IsWhiteSpace && run.Width <= 0))
                     { //非空 计算宽度
                         curX = run.X - xOffset;
-                        if (this.WordWrapEnabled ? (width - curX < run.Width) : (curX >= width))  //奇怪的算法 暂定
+                        if ((this.WordWrapEnabled || this.CharacterWrapEnabled) ? (width - curX < run.Width) : (curX >= width))  //奇怪的算法 暂定
                         { //宽度不够
                             if (curX > 0) //(hasContent())
                             { //有内容

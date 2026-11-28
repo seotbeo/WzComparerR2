@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Text;
 using WzComparerR2.WzLib;
-using static WzComparerR2.MapRender.UI.UIWorldMap;
 
 namespace WzComparerR2.MapRender
 {

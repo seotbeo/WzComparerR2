@@ -194,6 +194,12 @@ namespace WzComparerR2.MapRender.UI
     {
         public ContentManager DefaultContentManager { get; set; }
 
+        public FontBase LoadGdiFont(System.Drawing.Font source, float size)
+        {
+            var contentManager = (WcR2ContentManager)this.DefaultContentManager;
+            return Engine.Instance.Renderer.CreateFont(contentManager.LoadGdiFont(source, size));
+        }
+
         public override FontBase LoadFont(object contentManager, string file)
         {
             var cm = (contentManager as WcR2ContentManager) ?? this.DefaultContentManager;
@@ -393,6 +399,26 @@ namespace WzComparerR2.MapRender.UI
                 return (T)value;
             }
             return base.Load<T>(assetName);
+        }
+
+        public IWcR2Font LoadGdiFont(System.Drawing.Font source, float size)
+        {
+            string assetName = "gdi:" + MapRenderFonts.GetFontResourceKey(source.Name, size, source.Style);
+            if (!this.LoadedAssets.TryGetValue(assetName, out var value))
+            {
+                var font = new System.Drawing.Font(source.FontFamily, size, source.Style, System.Drawing.GraphicsUnit.Pixel);
+                try
+                {
+                    value = new XnaFontAdapter(new XnaFont(this.GraphicsDevice, font));
+                }
+                catch
+                {
+                    font.Dispose();
+                    throw;
+                }
+                this.LoadedAssets[assetName] = value;
+            }
+            return (IWcR2Font)value;
         }
 
         private IWcR2Font LoadXnaFont(string assetName)
