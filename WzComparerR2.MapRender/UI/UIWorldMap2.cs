@@ -62,7 +62,6 @@ namespace WzComparerR2.MapRender.UI
 
         public event EventHandler<MapSpotEventArgs> MapSpotClick;
 
-        private List<Button> buttons { get; } = new List<Button>();
         private ObservableCollection<WorldMapInfo> worldMaps;
         private ImageButton btnCurrentMap;
         private ImageButton btnBack;
@@ -121,30 +120,35 @@ namespace WzComparerR2.MapRender.UI
             this.MapArea.AlignImageTopLeft = true;
 
             this.btnCurrentMap = MapRenderButtonStyle.Create(ButtonStyle.WorldMap_GoToCurrentMap);
+            this.btnCurrentMap.Focusable = false;
             btnCurrentMap.Click += (_, _) => JumpToCurrentMap();
             AddControl(canvas, btnCurrentMap, 205, 40);
 
             this.btnBack = MapRenderButtonStyle.Create(ButtonStyle.WorldMap_GoToUpperWorldMap);
+            this.btnBack.Focusable = false;
             btnBack.Click += BtnBack_Click;
             AddControl(canvas, btnBack, 247, 40);
             this.UpdateNavigationButtons();
 
             ImageButton btnNavigation = MapRenderButtonStyle.Create(ButtonStyle.WorldMap_Navigation);
+            btnNavigation.Focusable = false;
             btnNavigation.IsEnabled = false;
             AddControl(canvas, btnNavigation, 709, 40);
 
             ImageButton btnBookMark = MapRenderButtonStyle.Create(ButtonStyle.WorldMap_BookMark);
+            btnBookMark.Focusable = false;
             btnBookMark.IsEnabled = false;
             AddControl(canvas, btnBookMark, 751, 40);
 
             ImageButton btnSearch = MapRenderButtonStyle.Create(ButtonStyle.WorldMap_Search);
+            btnSearch.Focusable = false;
             btnSearch.IsEnabled = false;
             AddControl(canvas, btnSearch, 793, 40);
 
             ImageButton btnClose = MapRenderButtonStyle.Create(ButtonStyle.WorldMap_Close);
+            btnClose.Focusable = false;
             btnClose.Click += BtnClose_Click;
             AddControl(canvas, btnClose, 829, 12);
-            this.buttons.Add(btnClose);
 
             ComboBox cmbMaps = MapRenderComboBoxStyle.Create(ComboBoxStyle.ComboBox21);
             cmbMaps.SetBinding(ComboBox.SelectedItemProperty, new Binding(CurrentWorldMapProperty) { Source = this, Mode = BindingMode.TwoWay });
@@ -684,24 +688,6 @@ namespace WzComparerR2.MapRender.UI
         private void BtnClose_Click(object sender, RoutedEventArgs e)
         {
             this.Hide();
-            this.DisableButtons();
-        }
-
-        private void DisableButtons()
-        {
-            foreach (var button in buttons)
-            {
-                button.IsEnabled = false;
-            }
-        }
-
-        public void EnableButtons()
-        {
-            foreach (var button in buttons)
-            {
-                button.IsEnabled = true;
-            }
-            this.UpdateNavigationButtons();
         }
 
         private void GoBack()
@@ -1399,14 +1385,17 @@ namespace WzComparerR2.MapRender.UI
                 UIHelper.AddLabel(this, MapRenderFonts.MDMoris9Font11, 119, 453, Brushes.White, text: "이용 가능");
 
                 this.btnTeleport = MapRenderButtonStyle.Create(ButtonStyle.WorldMap_Teleport);
+                this.btnTeleport.Focusable = false;
                 this.btnTeleport.IsEnabled = false;
                 AddControl(this, this.btnTeleport, 11, 476);
 
                 this.btnPremiumTeleport = MapRenderButtonStyle.Create(ButtonStyle.WorldMap_PremiumTeleport1);
+                this.btnPremiumTeleport.Focusable = false;
                 this.btnPremiumTeleport.IsEnabled = false;
                 AddControl(this, this.btnPremiumTeleport, 135, 476);
 
                 this.btnNavigationStart = MapRenderButtonStyle.Create(ButtonStyle.WorldMap_NavigationStart);
+                this.btnNavigationStart.Focusable = false;
                 this.btnNavigationStart.IsEnabled = false;
                 AddControl(this, this.btnNavigationStart, 11, 516);
 

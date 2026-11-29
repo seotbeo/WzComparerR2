@@ -338,9 +338,9 @@ namespace WzComparerR2.MapRender
                 {
                     var x = mob.X + mob.Controller.RelPos.X;
                     var y = mob.Y + mob.Controller.RelPos.Y;
-                    this.ui.Minimap.Icons.Add(new UIMinimap2.MapIcon()
+                    this.ui.Minimap.Icons.Add(new UIMinimap3.MapIcon()
                     {
-                        IconType = UIMinimap2.IconType.Mob,
+                        IconType = UIMinimap3.IconType.Mob,
                         WorldPosition = new EmptyKeys.UserInterface.PointF(x, y),
                         Tag = "mob",
                         MobIconType = minimapIconType,

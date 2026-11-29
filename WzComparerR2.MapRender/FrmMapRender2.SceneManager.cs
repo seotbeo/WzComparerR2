@@ -482,6 +482,8 @@ namespace WzComparerR2.MapRender
             this.ui.MirrorFrame.Visibility = mapData.ID / 10000000 == 32 ? EmptyKeys.UserInterface.Visibility.Visible : EmptyKeys.UserInterface.Visibility.Collapsed;
 
             this.ui.Minimap.Mirror = mapData.ID / 10000000 == 32;
+            this.ui.Minimap.CanReturnToTown = mapData.ReturnMap != null && mapData.ReturnMap != 999999999 && mapData.ReturnMap != mapData.ID;
+            this.ui.Minimap.ReturnMapID = mapData.ReturnMap;
 
             StringResult sr;
             if (mapData.ID != null && this.StringLinker != null
@@ -530,9 +532,9 @@ namespace WzComparerR2.MapRender
                             spot.MapNo.Add(portal.ToMap ?? 0);
                             tooltip = new UIWorldMap2.MapSpotTooltip() { Spot = spot };
                         }
-                        this.ui.Minimap.Icons.Add(new UIMinimap2.MapIcon()
+                        this.ui.Minimap.Icons.Add(new UIMinimap3.MapIcon()
                         {
-                            IconType = portal.EnchantPortal ? UIMinimap2.IconType.EnchantPortal : UIMinimap2.IconType.Portal,
+                            IconType = portal.EnchantPortal ? UIMinimap3.IconType.EnchantPortal : UIMinimap3.IconType.Portal,
                             Tooltip = tooltip,
                             WorldPosition = new EmptyKeys.UserInterface.PointF(portal.X, portal.Y)
                         });
@@ -541,9 +543,9 @@ namespace WzComparerR2.MapRender
                     case 8:
                         if (portal.ShownAtMinimap)
                         {
-                            this.ui.Minimap.Icons.Add(new UIMinimap2.MapIcon()
+                            this.ui.Minimap.Icons.Add(new UIMinimap3.MapIcon()
                             {
-                                IconType = UIMinimap2.IconType.HiddenPortal,
+                                IconType = UIMinimap3.IconType.HiddenPortal,
                                 Tooltip = portal.Tooltip,
                                 WorldPosition = new EmptyKeys.UserInterface.PointF(portal.X, portal.Y)
                             });
@@ -551,9 +553,9 @@ namespace WzComparerR2.MapRender
                         break;
 
                     case 10:
-                        this.ui.Minimap.Icons.Add(new UIMinimap2.MapIcon()
+                        this.ui.Minimap.Icons.Add(new UIMinimap3.MapIcon()
                         {
-                            IconType = (portal.ToMap == mapData.ID || (portal.ToMap == 999999999 && !string.IsNullOrEmpty(portal.ToName))) ? UIMinimap2.IconType.ArrowUp : UIMinimap2.IconType.HiddenPortal,
+                            IconType = (portal.ToMap == mapData.ID || (portal.ToMap == 999999999 && !string.IsNullOrEmpty(portal.ToName))) ? UIMinimap3.IconType.ArrowUp : UIMinimap3.IconType.HiddenPortal,
                             Tooltip = portal.Tooltip,
                             WorldPosition = new EmptyKeys.UserInterface.PointF(portal.X, portal.Y)
                         });
@@ -562,9 +564,9 @@ namespace WzComparerR2.MapRender
                     case 11:
                         if (portal.ShownAtMinimap)
                         {
-                            this.ui.Minimap.Icons.Add(new UIMinimap2.MapIcon()
+                            this.ui.Minimap.Icons.Add(new UIMinimap3.MapIcon()
                             {
-                                IconType = UIMinimap2.IconType.HiddenPortal,
+                                IconType = UIMinimap3.IconType.HiddenPortal,
                                 Tooltip = portal.Tooltip,
                                 WorldPosition = new EmptyKeys.UserInterface.PointF(portal.X, portal.Y)
                             });
@@ -574,9 +576,9 @@ namespace WzComparerR2.MapRender
             }
             foreach (var illuminantCluster in mapData.Scene.IlluminantClusters)
             {
-                this.ui.Minimap.Icons.Add(new UIMinimap2.MapIcon()
+                this.ui.Minimap.Icons.Add(new UIMinimap3.MapIcon()
                 {
-                    IconType = UIMinimap2.IconType.HiddenPortal,
+                    IconType = UIMinimap3.IconType.HiddenPortal,
                     WorldPosition = new EmptyKeys.UserInterface.PointF(illuminantCluster.Start.X, illuminantCluster.Start.Y)
                 });
             }
@@ -602,45 +604,45 @@ namespace WzComparerR2.MapRender
                 }
                 if (npc.ID == 9010022 || (npcNode?.Nodes["miniMapType"].GetValueEx<int>(0) ?? 0) == 3)
                 {
-                    this.ui.Minimap.Icons.Add(new UIMinimap2.MapIcon()
+                    this.ui.Minimap.Icons.Add(new UIMinimap3.MapIcon()
                     {
-                        IconType = UIMinimap2.IconType.Transport,
+                        IconType = UIMinimap3.IconType.Transport,
                         Tooltip = tooltip,
                         WorldPosition = new EmptyKeys.UserInterface.PointF(npc.X, npc.Y)
                     });
                 }
                 else if ((npcNode?.Nodes["shop"].GetValueEx(0) ?? 0) != 0 || (npcNode?.Nodes["miniMapType"].GetValueEx<int>(0) ?? 0) == 1)
                 {
-                    this.ui.Minimap.Icons.Add(new UIMinimap2.MapIcon()
+                    this.ui.Minimap.Icons.Add(new UIMinimap3.MapIcon()
                     {
-                        IconType = UIMinimap2.IconType.Shop,
+                        IconType = UIMinimap3.IconType.Shop,
                         Tooltip = tooltip,
                         WorldPosition = new EmptyKeys.UserInterface.PointF(npc.X, npc.Y)
                     });
                 }
                 else if ((npcNode?.Nodes["miniMapType"].GetValueEx<int>(0) ?? 0) == 2)
                 {
-                    this.ui.Minimap.Icons.Add(new UIMinimap2.MapIcon()
+                    this.ui.Minimap.Icons.Add(new UIMinimap3.MapIcon()
                     {
-                        IconType = UIMinimap2.IconType.EventNpc,
+                        IconType = UIMinimap3.IconType.EventNpc,
                         Tooltip = tooltip,
                         WorldPosition = new EmptyKeys.UserInterface.PointF(npc.X, npc.Y)
                     });
                 }
                 else if ((npcNode?.Nodes["trunkPut"].GetValueEx(-1) ?? -1) != -1)
                 {
-                    this.ui.Minimap.Icons.Add(new UIMinimap2.MapIcon()
+                    this.ui.Minimap.Icons.Add(new UIMinimap3.MapIcon()
                     {
-                        IconType = UIMinimap2.IconType.Trunk,
+                        IconType = UIMinimap3.IconType.Trunk,
                         Tooltip = tooltip,
                         WorldPosition = new EmptyKeys.UserInterface.PointF(npc.X, npc.Y)
                     });
                 }
                 else
                 {
-                    this.ui.Minimap.Icons.Add(new UIMinimap2.MapIcon()
+                    this.ui.Minimap.Icons.Add(new UIMinimap3.MapIcon()
                     {
-                        IconType = UIMinimap2.IconType.Npc,
+                        IconType = UIMinimap3.IconType.Npc,
                         Tooltip = tooltip,
                         WorldPosition = new EmptyKeys.UserInterface.PointF(npc.X, npc.Y)
                     });
@@ -652,9 +654,9 @@ namespace WzComparerR2.MapRender
                 int minimapIconType;
                 if ((minimapIconType = mobNode?.Nodes["minimap"].GetValueEx(0) ?? 0) != 0)
                 {
-                    this.ui.Minimap.Icons.Add(new UIMinimap2.MapIcon()
+                    this.ui.Minimap.Icons.Add(new UIMinimap3.MapIcon()
                     {
-                        IconType = UIMinimap2.IconType.Mob,
+                        IconType = UIMinimap3.IconType.Mob,
                         WorldPosition = new EmptyKeys.UserInterface.PointF(mob.X, mob.Y),
                         Tag = "mob",
                         MobIconType = minimapIconType,
