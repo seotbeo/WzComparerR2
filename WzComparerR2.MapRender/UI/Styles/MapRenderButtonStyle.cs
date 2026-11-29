@@ -23,6 +23,15 @@ namespace WzComparerR2.MapRender.UI.Styles
         WorldMap_NavigationStart,
         WorldMap_Teleport,
         WorldMap_PremiumTeleport1,
+        MiniMap_Small,
+        MiniMap_Big,
+        MiniMap_Min,
+        MiniMap_Max,
+        MiniMap_Filter,
+        MiniMap_Npc,
+        MiniMap_Navigation,
+        MiniMap_Map,
+        MiniMap_Town,
     }
 
     static class MapRenderButtonStyle
@@ -135,14 +144,60 @@ namespace WzComparerR2.MapRender.UI.Styles
                     return CreateWorldMapInfoButton("teleport");
                 case ButtonStyle.WorldMap_PremiumTeleport1:
                     return CreateWorldMapInfoButton("premiumTeleport1");
+                case ButtonStyle.MiniMap_Small:
+                    return CreateMiniMapButton("button_small");
+                case ButtonStyle.MiniMap_Big:
+                    return CreateMiniMapButton("button_big");
+                case ButtonStyle.MiniMap_Min:
+                    return CreateMiniMapButton("button_min");
+                case ButtonStyle.MiniMap_Max:
+                    return CreateMiniMapButton("button_max");
+                case ButtonStyle.MiniMap_Filter:
+                    return CreateMiniMapButton("BtFilter");
+                case ButtonStyle.MiniMap_Npc:
+                    return CreateMiniMapButton("BtNpc");
+                case ButtonStyle.MiniMap_Navigation:
+                    return CreateMiniMapButton("BtNavigation");
+                case ButtonStyle.MiniMap_Map:
+                    return CreateMiniMapButton("BtMap");
+                case ButtonStyle.MiniMap_Town:
+                    return CreateMiniMapButton("BtTown");
                 default:
                     throw new ArgumentOutOfRangeException(nameof(item));
             }
         }
 
+        public static TooltipImageButton CreateTooltipImageButton(ButtonStyle item)
+        {
+            var source = Create(item);
+            var normal = source.ImageNormal;
+            var hover = source.ImageHover;
+            var pressed = source.ImagePressed;
+            var button = new TooltipImageButton
+            {
+                Style = source.Style,
+                ClickMode = source.ClickMode,
+                Width = source.Width,
+                Height = source.Height,
+                ImageNormal = normal,
+                ImageHover = hover,
+                ImagePressed = pressed,
+                ImageDisabled = source.ImageDisabled,
+            };
+            button.Style.TargetType = typeof(TooltipImageButton);
+            return button;
+        }
+
         private static ImageButton CreateWorldMapButton(string name)
         {
             const string assetPrefix = "UIMap_img_WorldMap_button_";
+            string assetName = assetPrefix + name;
+            return CreateImageButton(assetName + "_normal_0", assetName + "_mouseOver_0", assetName + "_pressed_0", assetName + "_disabled_0");
+        }
+
+        private static ImageButton CreateMiniMapButton(string name)
+        {
+            const string assetPrefix = "UIMap_img_MiniMap_";
             string assetName = assetPrefix + name;
             return CreateImageButton(assetName + "_normal_0", assetName + "_mouseOver_0", assetName + "_pressed_0", assetName + "_disabled_0");
         }

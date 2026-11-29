@@ -565,4 +565,175 @@
   <data name="UIMap_img_WorldMap_mapInfo_fieldType_1" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\UIMap.img.WorldMap.mapInfo.fieldType.1.png;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
+  <data name="UIMap_img_MiniMap_BtFilter_disabled_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtFilter.disabled.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtFilter_mouseOver_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtFilter.mouseOver.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtFilter_normal_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtFilter.normal.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtFilter_pressed_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtFilter.pressed.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtMap_disabled_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtMap.disabled.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtMap_mouseOver_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtMap.mouseOver.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtMap_normal_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtMap.normal.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtMap_pressed_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtMap.pressed.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtNavigation_disabled_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtNavigation.disabled.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtNavigation_mouseOver_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtNavigation.mouseOver.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtNavigation_normal_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtNavigation.normal.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtNavigation_pressed_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtNavigation.pressed.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtNpc_disabled_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtNpc.disabled.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtNpc_mouseOver_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtNpc.mouseOver.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtNpc_normal_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtNpc.normal.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtNpc_pressed_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtNpc.pressed.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtTown_disabled_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtTown.disabled.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtTown_mouseOver_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtTown.mouseOver.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtTown_normal_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtTown.normal.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_BtTown_pressed_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.BtTown.pressed.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_big_disabled_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_big.disabled.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_big_mouseOver_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_big.mouseOver.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_big_normal_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_big.normal.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_big_pressed_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_big.pressed.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_max_disabled_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_max.disabled.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_max_mouseOver_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_max.mouseOver.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_max_normal_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_max.normal.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_max_pressed_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_max.pressed.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_min_disabled_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_min.disabled.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_min_mouseOver_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_min.mouseOver.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_min_normal_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_min.normal.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_min_pressed_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_min.pressed.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_small_disabled_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_small.disabled.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_small_mouseOver_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_small.mouseOver.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_small_normal_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_small.normal.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_button_small_pressed_0" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.button_small.pressed.0.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MaxMap_c" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MaxMap.c.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MaxMap_e" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MaxMap.e.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MaxMap_n" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MaxMap.n.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MaxMap_ne" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MaxMap.ne.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MaxMap_nw" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MaxMap.nw.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MaxMap_s" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MaxMap.s.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MaxMap_se" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MaxMap.se.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MaxMap_sw" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MaxMap.sw.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MaxMap_w" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MaxMap.w.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_Min_c" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.Min.c.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_Min_e" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.Min.e.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_Min_w" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.Min.w.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MinMap_c" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MinMap.c.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MinMap_e" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MinMap.e.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MinMap_n" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MinMap.n.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MinMap_ne" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MinMap.ne.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MinMap_nw" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MinMap.nw.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MinMap_s" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MinMap.s.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MinMap_se" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MinMap.se.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MinMap_sw" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MinMap.sw.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
+  <data name="UIMap_img_MiniMap_MinMap_w" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\UIMap.img.MiniMap.MinMap.w.png;System.Drawing.Bitmap, System.Drawing</value>
+  </data>
 </root>

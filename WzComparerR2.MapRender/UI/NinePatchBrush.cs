@@ -22,9 +22,11 @@ namespace WzComparerR2.MapRender.UI
             set { SetValue(ResourceProperty, value); }
         }
 
+        public bool PreserveBottomCornerWidths { get; set; }
+
         public override void Draw(TextureBase texture, Renderer renderer, double elapsedGameTime, PointF position, Size renderSize, float opacity)
         {
-            var blocks = UIGraphics.LayoutNinePatch(this.Resource, new Point((int)renderSize.Width, (int)renderSize.Height));
+            var blocks = UIGraphics.LayoutNinePatch(this.Resource, new Point((int)renderSize.Width, (int)renderSize.Height), this.PreserveBottomCornerWidths);
 
             foreach (var block in blocks)
             {

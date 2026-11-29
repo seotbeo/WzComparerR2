@@ -9,7 +9,7 @@ namespace WzComparerR2.MapRender.UI
 {
     public class UIGraphics
     {
-        public static IList<RenderBlock<T>> LayoutNinePatch<T>(INinePatchResource<T> res, Point size)
+        public static IList<RenderBlock<T>> LayoutNinePatch<T>(INinePatchResource<T> res, Point size, bool preserveBottomCornerWidths = false)
         {
             var blocks = new List<RenderBlock<T>>(13);
 
@@ -68,6 +68,11 @@ namespace WzComparerR2.MapRender.UI
             }
 
             //绘制左下
+            if (preserveBottomCornerWidths)
+            {
+                x[1] = sw.X;
+                x[2] = size.X - se.X;
+            }
             blocks.Add(new RenderBlock<T>(res.SW, new Rectangle(x[0], y[2], x[1] - x[0], y[3] - y[2])));
 
             //绘制下

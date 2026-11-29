@@ -20,6 +20,7 @@ using System.Globalization;
 
 namespace WzComparerR2.MapRender.UI
 {
+    [Obsolete("Use UIMiniMap3 instead.")]
     class UIMinimap2 : WindowEx
     {
         public static readonly DependencyProperty StreetNameProperty = DependencyProperty.Register("StreetName", typeof(string), typeof(UIMinimap2), new FrameworkPropertyMetadata(null));

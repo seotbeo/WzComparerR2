@@ -33,7 +33,7 @@ namespace WzComparerR2.MapRender.UI
         public event EventHandler InputUpdated;
         public ContentPresenter ContentControl { get; private set; }
         public UIMirrorFrame MirrorFrame { get; private set; }
-        public UIMinimap2 Minimap { get; private set; }
+        public UIMinimap3 Minimap { get; private set; }
         public UIWorldMap2 WorldMap { get; private set; }
         public UITopBar TopBar { get; private set; }
         public UIChatBox ChatBox { get; private set; }
@@ -57,7 +57,7 @@ namespace WzComparerR2.MapRender.UI
             this.MirrorFrame = mirrorFrame;
             this.Windows.Add(mirrorFrame);
 
-            var minimap = new UIMinimap2();
+            var minimap = new UIMinimap3();
             minimap.Parent = this;
             this.Minimap = minimap;
             this.Windows.Add(minimap);
@@ -68,6 +68,7 @@ namespace WzComparerR2.MapRender.UI
             worldmap.Visible += Worldmap_Visible;
             this.WorldMap = worldmap;
             this.Windows.Add(worldmap);
+            minimap.WorldMapClick += (_, _) => this.WorldMap.Toggle();
 
             var topBar = new UITopBar();
             topBar.Parent = this;
@@ -124,7 +125,6 @@ namespace WzComparerR2.MapRender.UI
             {
                 wnd.JumpToCurrentMap();
             }
-            wnd.EnableButtons();
         }
 
         private void Teleport_Visible(object sender, RoutedEventArgs e)

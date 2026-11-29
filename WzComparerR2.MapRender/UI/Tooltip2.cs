@@ -51,7 +51,14 @@ namespace WzComparerR2.MapRender.UI
             if (content.blocks != null)
             {
                 var pos = env.Input.MousePosition;
-                DrawContent(env, content, new Vector2(pos.X + 16, pos.Y + 16), true);
+                if (this.TooltipTarget is TooltipImageButton.ButtonTooltip buttonTooltip && buttonTooltip.Position.HasValue)
+                {
+                    DrawContent(env, content, new Vector2(buttonTooltip.Position.Value.X, buttonTooltip.Position.Value.Y), false);
+                }
+                else
+                {
+                    DrawContent(env, content, new Vector2(pos.X + 16, pos.Y + 16), true);
+                }
             }
         }
 
@@ -145,6 +152,10 @@ namespace WzComparerR2.MapRender.UI
             else if (target is UIWorldMap2.MapLinkTooltip)
             {
                 return DrawItem(gameTime, env, (UIWorldMap2.MapLinkTooltip)target);
+            }
+            else if (target is TooltipImageButton.ButtonTooltip buttonTooltip)
+            {
+                return DrawItem(gameTime, env, buttonTooltip);
             }
             else if (target is string)
             {
@@ -1109,6 +1120,20 @@ namespace WzComparerR2.MapRender.UI
                 blocks[0] = titleBlock;
             }
             return new TooltipContent() { blocks = blocks, size = size };
+        }
+
+        private TooltipContent DrawItem(GameTime gameTime, RenderEnv env, TooltipImageButton.ButtonTooltip item)
+        {
+            string text = item.Text;
+            if (item.MapID != null && text.Contains("#mapNameEulo"))
+            {
+                StringResult sr = null;
+                this.StringLinker?.StringMap.TryGetValue(item.MapID.Value, out sr);
+                string mapName = sr?["mapName"] ?? "(null)";
+                int last = (mapName.LastOrDefault(c => c >= '가' && c <= '힣') - '가') % 28;
+                text = text.Replace("#mapNameEulo", mapName + (last == 0 || last == 8 ? "" : "으") + "로");
+            }
+            return DrawString(gameTime, env, text);
         }
 
         private TooltipContent DrawString(GameTime gameTime, RenderEnv env, string text)

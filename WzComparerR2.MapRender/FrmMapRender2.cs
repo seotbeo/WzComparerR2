@@ -581,6 +581,14 @@ namespace WzComparerR2.MapRender
             }), KeyCode.Enter, ModifierKeys.None));
             this.ui.InputBindings.Add(new KeyBinding(new RelayCommand(_ => this.ui.ChatBox.Toggle()), KeyCode.Oem3, ModifierKeys.None));
             this.ui.WorldMap.MapSpotClick += WorldMap_MapSpotClick;
+            this.ui.Minimap.ReturnToTownClick += (_, _) =>
+            {
+                var retMapID = this.mapData?.ReturnMap;
+                if (retMapID != null && retMapID != 999999999 && retMapID != this.mapData.ID)
+                {
+                    this.WorldMap_MapSpotClick(this.ui.Minimap, new UIWorldMap2.MapSpotEventArgs(retMapID.Value));
+                }
+            };
             this.ui.Teleport.SelectedMapGo += Teleport_SelectedMapGo;
             this.ui.ChatBox.TextBoxChat.TextSubmit += ChatBox_TextSubmit;
         }
