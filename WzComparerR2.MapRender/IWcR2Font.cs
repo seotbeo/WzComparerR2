@@ -37,15 +37,41 @@ namespace WzComparerR2.MapRender
         public object BaseFont { get { return this._baseFont; } }
 
         private readonly D2DFont _baseFont;
+        private const int MeasureCacheCapacity = 4096;
+        private readonly Dictionary<float, Dictionary<string, Vector2>> measureCache = new Dictionary<float, Dictionary<string, Vector2>>();
+        private int measureCacheCount;
 
         public Vector2 MeasureString(string text)
         {
-            return this._baseFont.MeasureString(text);
+            if (text == null)
+            {
+                return this._baseFont.MeasureString(text);
+            }
+            float lineHeight = this.LineHeight;
+            if (!this.measureCache.TryGetValue(lineHeight, out var textCache))
+            {
+                textCache = new Dictionary<string, Vector2>(StringComparer.Ordinal);
+                this.measureCache.Add(lineHeight, textCache);
+            }
+            if (!textCache.TryGetValue(text, out var size))
+            {
+                size = this._baseFont.MeasureString(text);
+                if (this.measureCacheCount >= MeasureCacheCapacity)
+                {
+                    this.measureCache.Clear();
+                    this.measureCacheCount = 0;
+                    textCache = new Dictionary<string, Vector2>(StringComparer.Ordinal);
+                    this.measureCache.Add(lineHeight, textCache);
+                }
+                textCache.Add(text, size);
+                this.measureCacheCount++;
+            }
+            return size;
         }
 
         public Vector2 MeasureString(StringBuilder text)
         {
-            return this._baseFont.MeasureString(text.ToString());
+            return this.MeasureString(text.ToString());
         }
     }
 
@@ -69,21 +95,49 @@ namespace WzComparerR2.MapRender
         public object BaseFont { get { return this._baseFont; } }
 
         private readonly XnaFont _baseFont;
+        private const int MeasureCacheCapacity = 4096;
+        private readonly Dictionary<float, Dictionary<string, Vector2>> measureCache = new Dictionary<float, Dictionary<string, Vector2>>();
+        private int measureCacheCount;
 
         public Vector2 MeasureString(string text)
         {
-            return this._baseFont.MeasureString(text);
+            if (text == null)
+            {
+                return this._baseFont.MeasureString(text);
+            }
+            float lineHeight = this.LineHeight;
+            if (!this.measureCache.TryGetValue(lineHeight, out var textCache))
+            {
+                textCache = new Dictionary<string, Vector2>(StringComparer.Ordinal);
+                this.measureCache.Add(lineHeight, textCache);
+            }
+            if (!textCache.TryGetValue(text, out var size))
+            {
+                size = this._baseFont.MeasureString(text);
+                if (this.measureCacheCount >= MeasureCacheCapacity)
+                {
+                    this.measureCache.Clear();
+                    this.measureCacheCount = 0;
+                    textCache = new Dictionary<string, Vector2>(StringComparer.Ordinal);
+                    this.measureCache.Add(lineHeight, textCache);
+                }
+                textCache.Add(text, size);
+                this.measureCacheCount++;
+            }
+            return size;
         }
 
         public Vector2 MeasureString(StringBuilder text)
         {
-            return this._baseFont.MeasureString(text);
+            return this.MeasureString(text.ToString());
         }
 
         protected virtual void Dispose(bool disposing)
         {
             if (disposing)
             {
+                this.measureCache.Clear();
+                this.measureCacheCount = 0;
                 this._baseFont.Dispose();
             }
         }
