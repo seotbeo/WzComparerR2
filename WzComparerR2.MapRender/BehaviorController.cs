@@ -160,7 +160,7 @@ namespace WzComparerR2.MapRender
         private bool hasSkillMotion;
 
         private int finalSpeed => this.flying ? this.flySpeed : (this.chasing ? this.chaseSpeed : this.speed);
-        private int jumpTriggerDistance => (int)(this.finalSpeed * 0.28f);
+        private int jumpTriggerDistance => (int)(Math.Abs(this.hSpeed) * 0.28f);
         private bool grounded => this.vState == VerticalState.Stop;
         private bool flying => this.vState == VerticalState.Fly;
         private bool flyingToTarget => this.fly_TargetFoothold != null;
