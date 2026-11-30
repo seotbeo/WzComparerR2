@@ -2,17 +2,22 @@
 using System.Collections.Generic;
 using WzComparerR2.Animation;
 using WzComparerR2.MapRender.Patches2;
+using WzComparerR2.PluginBase;
 
 namespace WzComparerR2.MapRender
 {
+    public delegate Music.Handle SoundEffectPlayer(params string[] paths);
+
     public class MobBehaviorBinding
     {
-        public MobBehaviorBinding(LifeItem life, Action<int, string> playSoundEff, Action<BehaviorController> trySummonMob, Action<LifeItem, int, int> requestMoveLayer, Action<SceneItem> requestRemoveFromLayer, IDictionary<string, MobProjectileItem.Definition> projectiles, Action<BehaviorController, MobProjectileItem.Definition, TimeSpan> spawnProjectile, MapRenderTimer timer)
+        public MobBehaviorBinding(LifeItem life, SoundEffectPlayer playSoundEff, Dictionary<int, Music.Handle> sharedMobSoundHandles, Action<BehaviorController> trySummonMob, Action<LifeItem, int, int> requestMoveLayer, Action<SceneItem> requestRemoveFromLayer, IDictionary<string, MobProjectileItem.Definition> projectiles, Action<BehaviorController, MobProjectileItem.Definition, TimeSpan> spawnProjectile, MapRenderTimer timer)
         {
             this.life = life;
             this.animator = life.View.Animator as StateMachineAnimator;
             this.controller = life.Controller;
             this.playSoundEff = playSoundEff;
+            this.sharedMobSoundHandles = sharedMobSoundHandles;
+            this.soundPath = $@"Sound\Mob.img\{life.ID:D7}";
             this.trySummonMob = trySummonMob;
             this.requestMoveLayer = requestMoveLayer;
             this.requestRemoveFromLayer = requestRemoveFromLayer;
@@ -24,7 +29,10 @@ namespace WzComparerR2.MapRender
         private readonly LifeItem life;
         private readonly StateMachineAnimator animator;
         private readonly BehaviorController controller;
-        private readonly Action<int, string> playSoundEff;
+        private readonly SoundEffectPlayer playSoundEff;
+        private readonly string soundPath;
+        private readonly Dictionary<int, Music.Handle> sharedMobSoundHandles;
+        private readonly Dictionary<string, string> soundPaths = new Dictionary<string, string>();
         private readonly Action<BehaviorController> trySummonMob;
         private readonly Action<LifeItem, int, int> requestMoveLayer;
         private readonly Action<SceneItem> requestRemoveFromLayer;
@@ -41,6 +49,16 @@ namespace WzComparerR2.MapRender
                 return;
             }
 
+            this.soundPaths.Clear();
+            var soundNode = PluginManager.FindWz(this.soundPath);
+            if (soundNode != null)
+            {
+                foreach (var node in soundNode.Nodes)
+                {
+                    this.soundPaths[node.Text] = this.soundPath + "\\" + node.Text;
+                }
+            }
+
             this.controller.SetAnimationList(this.animator.Data.States);
 
             this.controller.MobHit += (o, e) =>
@@ -52,7 +70,7 @@ namespace WzComparerR2.MapRender
                     return;
                 }
                 SetAni(aniName);
-                this.playSoundEff(this.controller.ID, "Damage");
+                PlayMobSound("Damage", "Hit", "Hit1", "Hit2", "Hit3");
             };
 
             this.controller.StateChanged += (o, e) =>
@@ -78,7 +96,7 @@ namespace WzComparerR2.MapRender
                         }
                         if (SetIfDifferent(aniName) && this.controller.PlayRegenSound)
                         {
-                            this.playSoundEff(this.controller.ID, "Regen");
+                            PlayMobSound("Regen", "Regen1");
                         }
                         return;
 
@@ -112,12 +130,13 @@ namespace WzComparerR2.MapRender
                         }
                         if (SetIfDifferent(aniName) && this.controller.PlayDieSound)
                         {
-                            this.playSoundEff(this.controller.ID, "Die");
+                            PlayMobSound("Die", "Die0", "Die1", "Die2", "DieF");
                         }
                         return;
 
                     case BehaviorController.BaseState.Attack:
-                        aniName = Prefer(this.controller.SelectedAttack);
+                        var selectedAttack = this.controller.SelectedAttack;
+                        aniName = Prefer(selectedAttack);
                         if (aniName == null)
                         {
                             this.controller.EndAttack();
@@ -140,7 +159,22 @@ namespace WzComparerR2.MapRender
                                     }, removeOnMapChange: true);
                                 }
                             }
-                            this.playSoundEff(this.controller.ID, this.controller.SelectedAttack.Replace("attack", "Attack").Replace("skill", "Skill"));
+                            if (selectedAttack == "attack1")
+                            {
+                                PlayMobSound("Attack1", "Attack");
+                            }
+                            else if (selectedAttack.Contains("attack"))
+                            {
+                                PlayMobSound(selectedAttack.Replace("attack", "Attack"));
+                            }
+                            else if (selectedAttack == "skill1")
+                            {
+                                PlayMobSound("Skill1", "Skill");
+                            }
+                            else if (this.controller.SelectedAttack.Contains("skill"))
+                            {
+                                PlayMobSound(selectedAttack.Replace("skill", "Skill"));
+                            }
                         }
                         SetEffectIfDifferent(aniName + "_effect");
                         return;
@@ -166,12 +200,16 @@ namespace WzComparerR2.MapRender
                             SetIfDifferent(Prefer(defaultMoveAni, "fly"));
                             if (e.StateType == BehaviorController.StateType.Horizontal && (BehaviorController.HorizontalState)e.PrevState == BehaviorController.HorizontalState.Stop)
                             {
-                                this.playSoundEff(this.controller.ID, "Move");
+                                PlayMobSound(true, "Move");
                             }
                         }
                         else
                         {
-                            SetIfDifferent(Prefer("stand", "fly"));
+                            aniName = Prefer("stand", "fly");
+                            if (SetIfDifferent(aniName) && aniName == "stand")
+                            {
+                                this.PlayMobSound(true, "Stand");
+                            }
                         }
                         break;
 
@@ -196,6 +234,10 @@ namespace WzComparerR2.MapRender
                         break;
 
                     case "stand":
+                        e.NextState = e.CurrentState;
+                        PlayMobSound(true, "Stand");
+                        break;
+
                     case "fly":
                     case "jump":
                     case "chase":
@@ -204,7 +246,7 @@ namespace WzComparerR2.MapRender
 
                     case "move":
                         e.NextState = e.CurrentState;
-                        this.playSoundEff(this.controller.ID, "Move");
+                        PlayMobSound(true, "Move");
                         break;
 
                     case "hit1":
@@ -244,6 +286,36 @@ namespace WzComparerR2.MapRender
                         break;
                 }
             };
+        }
+
+        private void PlayMobSound(params string[] candidates)
+        {
+            PlayMobSound(false, candidates);
+        }
+
+        private void PlayMobSound(bool skipIfPlaying, params string[] candidates)
+        {
+            if (skipIfPlaying && this.sharedMobSoundHandles.TryGetValue(this.life.ID, out var previous))
+            {
+                if (previous.IsActive)
+                {
+                    return;
+                }
+                this.sharedMobSoundHandles.Remove(this.life.ID);
+            }
+
+            foreach (var candidate in candidates)
+            {
+                if (this.soundPaths.TryGetValue(candidate, out var path))
+                {
+                    var playback = this.playSoundEff(path);
+                    if (skipIfPlaying && playback != null)
+                    {
+                        this.sharedMobSoundHandles[this.life.ID] = playback;
+                    }
+                    return;
+                }
+            }
         }
 
         private string Prefer(params string[] names)

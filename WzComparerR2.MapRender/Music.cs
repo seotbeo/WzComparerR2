@@ -9,18 +9,29 @@ using ManagedBass;
 
 namespace WzComparerR2.MapRender
 {
-    class Music : IDisposable
+    public class Music : IDisposable
     {
-        public Music(Wz_Sound sound)
+        public Music(Wz_Sound sound, bool isSample = false)
         {
             try
             {
                 this.soundData = sound.ExtractSound();
-                this.pData = GCHandle.Alloc(this.soundData, GCHandleType.Pinned);
-                this.hStream = Bass.CreateStream(pData.AddrOfPinnedObject(), 0, this.soundData.Length, BassFlags.Default);
-                if (this.hStream == 0)
+                if (isSample)
                 {
-                    throw new InvalidOperationException($"Unable to create sound stream: {Bass.LastError}.");
+                    this.hSample = Bass.SampleLoad(this.soundData, 0, this.soundData.Length, 128, BassFlags.Default);
+                    if (this.hSample == 0)
+                    {
+                        throw new InvalidOperationException($"Unable to create sound sample: {Bass.LastError}.");
+                    }
+                }
+                else
+                {
+                    this.pData = GCHandle.Alloc(this.soundData, GCHandleType.Pinned);
+                    this.hStream = Bass.CreateStream(pData.AddrOfPinnedObject(), 0, this.soundData.Length, BassFlags.Default);
+                    if (this.hStream == 0)
+                    {
+                        throw new InvalidOperationException($"Unable to create sound stream: {Bass.LastError}.");
+                    }
                 }
                 this.Volume = 1f;
                 Music.GlobalVolumeChanged += this.OnGlobalVolumeChanged;
@@ -35,6 +46,9 @@ namespace WzComparerR2.MapRender
         private byte[] soundData;
         private GCHandle pData;
         private int hStream;
+        private int hSample;
+        private readonly List<Handle> handles = new List<Handle>();
+        private static readonly Dictionary<int, Handle> channelHandles = new Dictionary<int, Handle>();
         private float vol = 1f;
         private bool muted;
         public bool IsDisposed { get; private set; }
@@ -98,13 +112,59 @@ namespace WzComparerR2.MapRender
         {
             if (!IsDisposed)
             {
-                Bass.ChannelSetAttribute(hStream, ChannelAttribute.Volume, muted ? 0f : vol * globalVol);
+                if (this.hStream != 0)
+                {
+                    Bass.ChannelSetAttribute(hStream, ChannelAttribute.Volume, muted ? 0f : vol * globalVol);
+                }
+                foreach (var handle in this.handles)
+                {
+                    handle.ApplyVolume(muted ? 0f : vol * globalVol);
+                }
             }
         }
 
         public bool Play()
         {
             return !IsDisposed && Bass.ChannelPlay(hStream, false);
+        }
+
+        public Handle PlayEffect()
+        {
+            if (this.IsDisposed || this.hSample == 0)
+            {
+                return null;
+            }
+
+            for (int i = this.handles.Count - 1; i >= 0; i--)
+            {
+                if (!this.handles[i].IsActive)
+                {
+                    this.handles[i].Invalidate();
+                    this.handles.RemoveAt(i);
+                }
+            }
+
+            var channel = Bass.SampleGetChannel(this.hSample, true);
+            if (channel == 0)
+            {
+                return null;
+            }
+
+            if (channelHandles.TryGetValue(channel, out var previous))
+            {
+                previous.Invalidate();
+            }
+
+            var handle = new Handle(channel);
+            channelHandles[channel] = handle;
+            handle.ApplyVolume(this.muted ? 0f : this.vol * globalVol);
+            if (!Bass.ChannelPlay(channel, false))
+            {
+                handle.Dispose();
+                return null;
+            }
+            this.handles.Add(handle);
+            return handle;
         }
 
         public void Pause()
@@ -132,6 +192,16 @@ namespace WzComparerR2.MapRender
             IsDisposed = true;
 
             Music.GlobalVolumeChanged -= this.OnGlobalVolumeChanged;
+            foreach (var handle in this.handles)
+            {
+                handle.Invalidate();
+            }
+            this.handles.Clear();
+            if (this.hSample != 0)
+            {
+                Bass.SampleFree(this.hSample);
+                this.hSample = 0;
+            }
             if (hStream != 0)
             {
                 Bass.StreamFree(hStream);
@@ -172,5 +242,68 @@ namespace WzComparerR2.MapRender
             }
         }
         #endregion
+
+        public sealed class Handle : IDisposable
+        {
+            internal Handle(int channel)
+            {
+                this.Channel = channel;
+            }
+
+            internal int Channel { get; private set; }
+            private bool muted;
+            private float volume = 1f;
+
+            public bool IsActive
+            {
+                get
+                {
+                    var state = this.Channel != 0 ? Bass.ChannelIsActive(this.Channel) : PlaybackState.Stopped;
+                    if (state == PlaybackState.Playing || state == PlaybackState.Paused || state == PlaybackState.Stalled)
+                    {
+                        return true;
+                    }
+                    this.Dispose();
+                    return false;
+                }
+            }
+
+            public bool Muted
+            {
+                get { return this.muted; }
+                set
+                {
+                    this.muted = value;
+                    this.ApplyVolume(this.volume);
+                }
+            }
+
+            internal void ApplyVolume(float volume)
+            {
+                this.volume = volume;
+                if (this.IsActive)
+                {
+                    Bass.ChannelSetAttribute(this.Channel, ChannelAttribute.Volume, this.muted ? 0f : volume);
+                }
+            }
+
+            internal void Invalidate()
+            {
+                if (channelHandles.TryGetValue(this.Channel, out var current) && ReferenceEquals(current, this))
+                {
+                    channelHandles.Remove(this.Channel);
+                }
+                this.Channel = 0;
+            }
+
+            public void Dispose()
+            {
+                if (this.Channel != 0)
+                {
+                    Bass.ChannelStop(this.Channel);
+                }
+                this.Invalidate();
+            }
+        }
     }
 }

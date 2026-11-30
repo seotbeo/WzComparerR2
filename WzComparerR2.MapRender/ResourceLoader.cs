@@ -116,6 +116,27 @@ namespace WzComparerR2.MapRender
             return node != null ? LoadAnimationData(node) : null;
         }
 
+        public Music LoadSoundEffect(Wz_Node node)
+        {
+            var assetName = "SE_" + node.FullPathToFile;
+            if (!this.loadedItems.TryGetValue(assetName, out var holder))
+            {
+                var sound = node.GetValue<Wz_Sound>();
+                if (sound == null)
+                {
+                    return null;
+                }
+                holder = new ResourceHolder();
+                holder.Resource = new Music(sound, isSample: true);
+                this.loadedItems[assetName] = holder;
+            }
+            if (this.isCounting)
+            {
+                holder.Count++;
+            }
+            return (Music)holder.Resource;
+        }
+
         public object LoadParticleDesc(Wz_Node node)
         {
             int dataType = node.Nodes["data_type"].GetValueEx<int>(0);

@@ -1432,7 +1432,7 @@ namespace WzComparerR2.MapRender
             for (int i = this.soundEffects.Count - 1; i >= 0; i--)
             {
                 var sound = this.soundEffects[i];
-                if (sound.State == Music.PlayState.Stopped || sound.State == Music.PlayState.Unknown)
+                if (!sound.IsActive)
                 {
                     sound.Dispose();
                     this.soundEffects.RemoveAt(i);
