@@ -114,7 +114,7 @@ namespace WzComparerR2.MapRender
                 }
             }
         }
-        public Action<string> SoundEffPlayer;
+        public SoundEffectPlayer SoundEffPlayer;
         public Action<SceneItem> LoadSceneItemResource;
         internal MapRenderTimer Timer { get; set; }
         public Action<string> ParticleLoadLogger;
@@ -126,6 +126,7 @@ namespace WzComparerR2.MapRender
         private List<Tuple<SceneItem, int>> addToLayerQueue = new();
         private List<SceneItem> removeFromLayerQueue = new();
         private readonly List<MobProjectileItem> projectiles = new List<MobProjectileItem>();
+        private readonly Dictionary<int, Music.Handle> sharedMobSoundHandles = new Dictionary<int, Music.Handle>();
 
         public void Load(Wz_Node mapImgNode, ResourceLoader resLoader)
         {
@@ -1449,7 +1450,7 @@ namespace WzComparerR2.MapRender
 
         private void AddMobAI(LifeItem life, IDictionary<string, MobProjectileItem.Definition> projectileData)
         {
-            var binding = new MobBehaviorBinding(life, PlaySoundEff, TrySummonMob, RequestMoveLayer, RequestRemoveFromLayer, projectileData, SpawnProjectile, this.Timer);
+            var binding = new MobBehaviorBinding(life, SoundEffPlayer, this.sharedMobSoundHandles, TrySummonMob, RequestMoveLayer, RequestRemoveFromLayer, projectileData, SpawnProjectile, this.Timer);
             binding.Bind();
         }
 
@@ -1546,11 +1547,6 @@ namespace WzComparerR2.MapRender
                 mapImgNode = null;
                 return false;
             }
-        }
-
-        private void PlaySoundEff(int mobID, string path)
-        {
-            SoundEffPlayer?.Invoke($@"Sound\Mob.img\{mobID:D7}\" + path);
         }
 
         public void TrySummonMob(BehaviorController controller)

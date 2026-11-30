@@ -214,7 +214,7 @@ namespace WzComparerR2.MapRender
 
         #region Music
         Music bgm;
-        readonly List<Music> soundEffects = new List<Music>();
+        readonly List<Music.Handle> soundEffects = new List<Music.Handle>();
         CancellationTokenSource bgmTransition;
         Task bgmFadeOutTask;
         string requestedRegionBgm;
@@ -416,35 +416,39 @@ namespace WzComparerR2.MapRender
                     return null;
                 }
 
-                return new Music(sound) { IsLoop = false };
+                return this.resLoader.LoadSoundEffect(bgmNode);
             }
             return null;
         }
 
-        private void PlaySoundEff(string path)
+        private Music.Handle PlaySoundEff(params string[] paths)
         {
             if (this.isUnloaded || this.audioLifetime.IsCancellationRequested || this.audioMuted)
             {
-                return;
+                return null;
             }
-            Music soundEff = null;
+            Music.Handle handle = null;
             try
             {
-                soundEff = LoadSoundEff(path);
-                if (soundEff != null)
+                foreach (var path in paths)
                 {
-                    if (!soundEff.Play())
+                    var soundEff = LoadSoundEff(path);
+                    if (soundEff != null)
                     {
-                        soundEff.Dispose();
-                        return;
+                        handle = soundEff.PlayEffect();
+                        if (handle != null)
+                        {
+                            this.soundEffects.Add(handle);
+                        }
+                        return handle;
                     }
-                    this.soundEffects.Add(soundEff);
                 }
             }
             catch (Exception)
             {
-                soundEff?.Dispose();
+                handle?.Dispose();
             }
+            return null;
         }
 
         private void ApplyAudioMute(bool muted)
