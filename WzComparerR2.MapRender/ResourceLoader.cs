@@ -212,6 +212,11 @@ namespace WzComparerR2.MapRender
                     case "positionType": desc.PositionType = pNode.GetValue<int>(); break;
                     case "texture":
                         desc.Texture = this.LoadFrame(pNode);
+                        if (pNode.Nodes["origin"] == null && desc.Texture.Texture != null)
+                        {
+                            var textureSize = desc.Texture.AtlasRect?.Size ?? new Point(desc.Texture.Texture.Width, desc.Texture.Texture.Height);
+                            desc.Texture.Origin = new Point(textureSize.X / 2, textureSize.Y / 2);
+                        }
                         break;
                 }
             }
