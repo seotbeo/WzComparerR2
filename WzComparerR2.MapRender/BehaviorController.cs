@@ -73,6 +73,7 @@ namespace WzComparerR2.MapRender
         private const int MaxMoveSteps = 64;
         private const float CollisionTimeTolerance = 0.00001f;
         private const float WallContactTolerance = 0.0001f;
+        private const int KnockbackSpeed = 125;
         #endregion
 
         #region Inner States
@@ -93,6 +94,8 @@ namespace WzComparerR2.MapRender
         private int jumpStartIndex; // 0: 기록 없음, 1: X1 출발, 2: X2 출발
         private int hp = 100;
 
+        private int knockbackDir = 0;
+
         private TimeSpan restTime;
 
         private int curLayer = -1;
@@ -105,7 +108,6 @@ namespace WzComparerR2.MapRender
         private int attackType = -1;
 
         private FlyingState fState;
-        private TimeSpan flyingPhaseTime;
         private Vector2 fly_TargetPos;
         private FootholdItem fly_TargetFoothold;
         private bool finishFlyX;
@@ -122,7 +124,7 @@ namespace WzComparerR2.MapRender
         private ReadOnlyCollection<string> attackList;
         private ReadOnlyCollection<string> skillList;
 
-        private readonly TimeSpan MaxFrameRate = TimeSpan.FromMilliseconds(33);
+        private readonly TimeSpan MaxFrameTime = TimeSpan.FromMilliseconds(33);
         private readonly FootholdManager FHManager;
         private readonly HashSet<int> visitedFootholds = new HashSet<int>();
         private IRandom Random;
@@ -161,6 +163,10 @@ namespace WzComparerR2.MapRender
 
         private int finalSpeed => this.flying ? this.flySpeed : (this.chasing ? this.chaseSpeed : this.speed);
         private int jumpTriggerDistance => (int)(Math.Abs(this.hSpeed) * 0.28f);
+        private bool isRegenMotion => this.bState == BaseState.Regen;
+        private bool isHitMotion => this.bState == BaseState.Hit;
+        private bool isDieMotion => this.bState == BaseState.Died;
+        private bool isAttackMotion => this.bState == BaseState.Attack;
         private bool grounded => this.vState == VerticalState.Stop;
         private bool flying => this.vState == VerticalState.Fly;
         private bool flyingToTarget => this.fly_TargetFoothold != null;
@@ -184,7 +190,6 @@ namespace WzComparerR2.MapRender
         public bool SwimEnabled { get; set; }
         public bool Fixed { get; set; }
         public bool BlockRevive { get; set; }
-        public bool ForceMoveStop => this.bState == BaseState.Hit || this.bState == BaseState.Died || this.bState == BaseState.Attack;
         public bool CanMove => this.hasMoveMotion;
         public bool CanJump => this.hasJumpMotion && this.bState == BaseState.Idle;
         public bool CanFly => this.hasFlyMotion;
@@ -300,7 +305,6 @@ namespace WzComparerR2.MapRender
             this.HasMoveTarget = false;
             this.fly_TargetFoothold = null;
             this.relPos = Vector2.Zero;
-            this.flyingPhaseTime = TimeSpan.Zero;
             this.fState = FlyingState.Start;
             this.finishFlyX = false;
             this.finishFlyY = false;
@@ -313,6 +317,7 @@ namespace WzComparerR2.MapRender
             this.lastCollidedVerticalWall = null;
             this.jumpStartIndex = 0;
             this._flipX = this.baseFlipX;
+            this.knockbackDir = 0;
             InitCurFoothold(this.basePos);
             if (!this.CanFly)
             {
@@ -333,6 +338,17 @@ namespace WzComparerR2.MapRender
 
         public void SetHit()
         {
+            if (this.floating || !this.CanMove || this.flying)
+            {
+                this.hSpeed = 0;
+            }
+            else
+            {
+                float normal = this.curFoothold?.SlopeNormalFactor ?? 1f;
+                this.hSpeed = (this.FlipX ? -KnockbackSpeed : KnockbackSpeed) * normal;
+            }
+            this.knockbackDir = this.FlipX ? -1 : 1;
+
             SetBaseState(BaseState.Hit);
             OnMobHit(new HitEventArgs());
         }
@@ -391,6 +407,7 @@ namespace WzComparerR2.MapRender
         {
             SetBaseState(BaseState.Idle);
             SetChase();
+            this.knockbackDir = 0;
         }
 
         public void RecoverDied()
@@ -425,8 +442,8 @@ namespace WzComparerR2.MapRender
                 return;
             }
 
-            if (this.bState == BaseState.Regen || this.bState == BaseState.Died) return;
-            if (elapsedTime > MaxFrameRate) elapsedTime = MaxFrameRate;
+            if (this.isRegenMotion || this.isDieMotion) return;
+            if (elapsedTime > MaxFrameTime) elapsedTime = MaxFrameTime;
 
             if (this.MovementEnabled && !this.Fixed)
             {
@@ -434,12 +451,7 @@ namespace WzComparerR2.MapRender
                 Move(elapsedTime, prevPos);
             }
 
-            if (this.flying && this.finishFlyY)
-            {
-                this.flyingPhaseTime += elapsedTime;
-                return;
-            }
-            if (this.ForceMoveStop || this.HasMoveTarget) return;
+            if (this.flying || this.isHitMotion || this.isDieMotion || this.isAttackMotion || this.HasMoveTarget) return;
 
             this.restTime -= elapsedTime;
             if (this.restTime <= TimeSpan.Zero && !this.floating)
@@ -514,7 +526,7 @@ namespace WzComparerR2.MapRender
         private void MoveOnGround(TimeSpan elapsedTime, out TimeSpan verticalElapsedTime)
         {
             verticalElapsedTime = elapsedTime;
-            if (this.downJumpStartY.HasValue || this.ForceMoveStop)
+            if (this.downJumpStartY.HasValue || this.isDieMotion || this.isAttackMotion)
             {
                 this.hSpeed = 0;
                 return;
@@ -561,7 +573,7 @@ namespace WzComparerR2.MapRender
                 var isOutOfRange = IsEndOfAvailableRange(basePos.X + newX);
                 if (isOutOfRange) // 가능 범위 밖이면 무조건 flip
                 {
-                    if (decelerating || this.hState == HorizontalState.Stop) // 감속 중에는 flip 없이 즉시 정지
+                    if (decelerating || this.hState == HorizontalState.Stop || this.knockbackDir != 0) // 넉백/감속 중에는 flip 없이 즉시 정지
                     {
                         this.hSpeed = 0;
                         return;
@@ -584,7 +596,7 @@ namespace WzComparerR2.MapRender
                 var IsEndOfCurFoothold = nextFH == null;
                 if (IsEndOfCurFoothold && curfh != null) // 이어진 발판 끝인 경우
                 {
-                    var canJumpOrFall = this.CanJump;
+                    var canJumpOrFall = this.CanJump && this.knockbackDir == 0;
                     if (canJumpOrFall)
                     {
                         if (IsLastFoothold(curfh, dir)) // 마지막 발판인 경우 점프 가능 else 낙하 가능
@@ -619,7 +631,7 @@ namespace WzComparerR2.MapRender
                     }
                     if (!canJumpOrFall)
                     {
-                        if (this.hState != HorizontalState.Stop)
+                        if (this.hState != HorizontalState.Stop && this.knockbackDir == 0)
                         {
                             DoFlipX();
                         }
@@ -659,7 +671,7 @@ namespace WzComparerR2.MapRender
         {
             float slope = this.curFoothold?.SlopeFactor ?? 0f;
             float normal = this.curFoothold?.SlopeNormalFactor ?? 1f;
-            int input = this.hState == HorizontalState.Stop ? 0 : this.hState == HorizontalState.MoveL ? -1 : 1;
+            int input = this.hState == HorizontalState.Stop || this.knockbackDir != 0 ? 0 : this.hState == HorizontalState.MoveL ? -1 : 1;
             bool steepSlope = Math.Abs(slope) > Slip_SlopeThreshold;
             float slipScale = input * slope < 0f ? 0.5f : 1f;
             float slipForce = steepSlope ? Slip_Force * slope * slipScale : 0f;
@@ -689,7 +701,7 @@ namespace WzComparerR2.MapRender
                 }
             }
 
-            startSpeed = MathHelper.Clamp(oldSpeed, -limit, limit);
+            startSpeed = this.knockbackDir != 0 ? oldSpeed : MathHelper.Clamp(oldSpeed, -limit, limit);
             acceleration = startSpeed == 0f ? Math.Sign(force) * Math.Max(0f, Math.Abs(force) - drag) : force - Math.Sign(startSpeed) * drag;
             float moveTime = dt;
             bool stopping = startSpeed * acceleration < 0f;
@@ -726,7 +738,7 @@ namespace WzComparerR2.MapRender
 
         private void MoveOnFloating(TimeSpan elapsedTime)
         {
-            if (this.grounded && !this.ForceMoveStop) // 발판에 스냅
+            if (this.grounded && !(this.isDieMotion || this.isAttackMotion)) // 발판에 스냅
             {
                 SnapToGround();
             }
@@ -770,7 +782,7 @@ namespace WzComparerR2.MapRender
                     }
                     var prevPos = this.CurPos;
                     float horizontalSpeed = this.hSpeed;
-                    if (this.downJumpStartY.HasValue || this.ForceMoveStop)
+                    if (this.downJumpStartY.HasValue || this.isDieMotion || this.isAttackMotion)
                     {
                         this.hSpeed = 0f;
                         horizontalSpeed = 0f;
@@ -811,7 +823,7 @@ namespace WzComparerR2.MapRender
         /// </summary>
         private void ApplyLandingVelocity(float dt)
         {
-            if (this.ForceMoveStop || this.curFoothold == null || this.curFoothold.IsWall || this.curFoothold.Flat)
+            if (this.isDieMotion || this.isAttackMotion || this.curFoothold == null || this.curFoothold.IsWall || this.curFoothold.Flat)
             {
                 return;
             }
@@ -819,7 +831,7 @@ namespace WzComparerR2.MapRender
             float slope = this.curFoothold.SlopeFactor;
             float normal = this.curFoothold.SlopeNormalFactor;
             float tangentSpeed = this.hSpeed * normal + this.vSpeed * slope;
-            int input = this.hState == HorizontalState.Stop ? 0 : this.hState == HorizontalState.MoveL ? -1 : 1;
+            int input = this.hState == HorizontalState.Stop || this.knockbackDir != 0 ? 0 : this.hState == HorizontalState.MoveL ? -1 : 1;
             if (input * tangentSpeed < 0f)
             {
                 tangentSpeed = 0f;
@@ -859,7 +871,7 @@ namespace WzComparerR2.MapRender
 
         private void FlyToTarget(TimeSpan elapsedTime, Vector2 prevPos)
         {
-            if (this.ForceMoveStop) return;
+            if (this.isHitMotion || this.isDieMotion || this.isAttackMotion) return;
 
             float gravityAcc = GravityAcc * 0.5f;
             float MaxJumpSpeed = this.SwimEnabled ? JumpSpeed * 0.8f : JumpSpeed * 0.5f;
@@ -1794,7 +1806,6 @@ namespace WzComparerR2.MapRender
             SetCurFoothold(this.fly_TargetFoothold);
             this.fly_TargetFoothold = null;
             this.HasMoveTarget = false;
-            this.flyingPhaseTime = TimeSpan.Zero;
             this.fState = FlyingState.Idle;
             this.finishFlyX = false;
             this.finishFlyY = false;
