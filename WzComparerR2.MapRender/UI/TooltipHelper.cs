@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 using Microsoft.Xna.Framework;
+using WzComparerR2.Animation;
 using WzComparerR2.Common;
 using WzComparerR2.MapRender.Patches2;
 using WzComparerR2.Rendering;
@@ -91,6 +92,23 @@ namespace WzComparerR2.MapRender.UI
             {
                 blocks.Add(PrepareTextLine(fonts.TooltipContentFont, GetMobTimeString(life.MobTime), ref current, Color.White, ref size.X));
             }
+
+            var aniName = (life.View?.Animator as StateMachineAnimator)?.GetCurrent();
+            if (aniName != null)
+            {
+                blocks.Add(PrepareTextLine(fonts.TooltipContentFont, "동작: " + aniName, ref current, Color.White, ref size.X));
+            }
+
+            var controller = life.Controller;
+            if (controller != null)
+            {
+                var position = controller.IntCurPos;
+                blocks.Add(PrepareTextLine(fonts.TooltipContentFont, $"위치: ({(int)position.X}, {(int)position.Y})", ref current, Color.White, ref size.X));
+
+                var curfh = controller.CurFoothold;
+                blocks.Add(PrepareTextLine(fonts.TooltipContentFont, $"발판: {(curfh >= 0 ? curfh : "공중")}", ref current, Color.White, ref size.X));
+            }
+
             size.Y = current.Y;
 
             return blocks.ToArray();

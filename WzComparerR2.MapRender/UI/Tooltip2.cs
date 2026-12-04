@@ -414,13 +414,6 @@ namespace WzComparerR2.MapRender.UI
                         }
                         size.X = Math.Max(size.X, size2.X);
                         current.Y += size2.Y;
-
-                        var aniName = (item.View?.Animator as StateMachineAnimator)?.GetCurrent();
-                        if (aniName != null)
-                        {
-                            blocks.Add(PrepareTextLine(env.Fonts.TooltipContentFont, "동작: " + aniName, ref current, Color.White, ref size.X));
-                        }
-
                         size.Y = current.Y;
                     }
                     break;
