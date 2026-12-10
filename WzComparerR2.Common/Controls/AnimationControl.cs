@@ -40,6 +40,7 @@ namespace WzComparerR2.Controls
         public bool MouseDragSaveEnabled { get; set; }
         public bool ShowPositionGridOnDrag { get; set; }
         public bool ShowOverlayAni { get; set; } = false;
+        public event EventHandler OverlayTransformChanged;
 
         public float GlobalScale
         {
@@ -129,7 +130,14 @@ namespace WzComparerR2.Controls
                 {
                     if (animation.Item1 != null)
                     {
-                        animation.Item1.Update(elapsed);
+                        if (animation.Item1 is OverlayAnimator layer)
+                        {
+                            layer.Seek(curTime - this.ItemTimes[animation.Item2].Item1);
+                        }
+                        else
+                        {
+                            animation.Item1.Update(elapsed);
+                        }
                     }
                 }
             }
@@ -142,32 +150,13 @@ namespace WzComparerR2.Controls
 
         protected override void Draw()
         {
-            //绘制背景色
-            this.DrawBackground();
             //绘制场景
             Matrix mtViewport = Matrix.CreateTranslation(this.Padding.Left, this.Padding.Top, 0);
             Matrix mtAnimation = Matrix.CreateScale(GlobalScale, GlobalScale, 1) * mtViewport;
 
             var curTime = (int)(this.lastUpdateTime + this.timeOffset).TotalMilliseconds;
             var playingItems = GetPlayingAni(curTime);
-            foreach (var animation in playingItems)
-            {
-                if (animation != null)
-                {
-                    if (animation.Item1 is FrameAnimator frameAni)
-                    {
-                        graphics.Draw(frameAni, mtAnimation);
-                    }
-                    else if (animation.Item1 is ISpineAnimator spineAni)
-                    {
-                        graphics.Draw(spineAni, mtAnimation);
-                    }
-                    else if (animation.Item1 is MultiFrameAnimator)
-                    {
-                        graphics.Draw((MultiFrameAnimator)animation.Item1, mtAnimation);
-                    }
-                }
-            }
+            graphics.DrawLayers(playingItems.Where(animation => animation != null).Select(animation => animation.Item1), mtAnimation, this.DrawBackground, positionInScreenSpace: true);
 
             //绘制辅助内容
             if (ShowPositionGridOnDrag && this.mouseDragContext.IsDragging && this.mouseDragContext.DraggingItem != null)
@@ -250,8 +239,14 @@ namespace WzComparerR2.Controls
             }
         }
 
+        public void ReleaseOverlayMaskingResources()
+        {
+            this.graphics?.ReleaseMaskingResources();
+        }
+
         public void ClearItemList()
         {
+            this.ReleaseOverlayMaskingResources();
             this.Items.Clear();
             this.ItemTimes.Clear();
             UpdateMaxLength();
@@ -318,20 +313,19 @@ namespace WzComparerR2.Controls
         private void AnimationControl_MouseDown(object sender, MouseEventArgs e)
         {
             this.Focus();
-
-            if (this.MouseDragEnabled && e.Button == MouseButtons.Left)
+            bool layerMove = this.ShowOverlayAni && e.Button == MouseButtons.Right;
+            if (this.MouseDragEnabled && (e.Button == MouseButtons.Left || layerMove))
             {
-                //var item = GetItemAt(e.X, e.Y);
-                var items = GetItemsAt(e.X, e.Y);
-                foreach (var item in items)
-                if (item != null)
-                {
-                    this.mouseDragContext.IsDragging = true;
-                    this.mouseDragContext.MouseDownPoint = new Point(e.X, e.Y);
-                    this.mouseDragContext.DraggingItem = item;
-                    this.mouseDragContext.StartPosition = item.Position;
-                }
+                var items = (this.ShowOverlayAni && !layerMove ? this.Items : this.GetItemsAt(e.X, e.Y)).Where(item => item != null).ToArray();
+                this.mouseDragContext.IsDragging = items.Length > 0;
+                this.mouseDragContext.Button = e.Button;
+                this.mouseDragContext.LayerMove = layerMove;
+                this.mouseDragContext.MouseDownPoint = new Point(e.X, e.Y);
+                this.mouseDragContext.DraggingItem = items.FirstOrDefault();
                 this.mouseDragContext.DraggingItems = items;
+                this.mouseDragContext.StartPositions = items.ToDictionary(item => item,
+                    item => layerMove && item is OverlayAnimator layer ? new Point(layer.Options.PosX, layer.Options.PosY) : item.Position);
+                this.Capture = this.mouseDragContext.IsDragging;
             }
             if ((Control.ModifierKeys & Keys.Control) != 0 && e.Button == MouseButtons.Middle)
             {
@@ -345,9 +339,15 @@ namespace WzComparerR2.Controls
 
         private void AnimationControl_MouseUp(object sender, MouseEventArgs e)
         {
-            if (this.MouseDragEnabled && e.Button == MouseButtons.Left)
+            if (e.Button == this.mouseDragContext.Button)
             {
+                bool layerMove = this.mouseDragContext.IsDragging && this.mouseDragContext.LayerMove;
                 this.mouseDragContext.IsDragging = false;
+                this.Capture = false;
+                if (layerMove)
+                {
+                    this.OverlayTransformChanged?.Invoke(this, EventArgs.Empty);
+                }
             }
             if (this.IsPaused && this.Visible)
             {
@@ -357,57 +357,48 @@ namespace WzComparerR2.Controls
 
         private void AnimationControl_MouseMove(object sender, MouseEventArgs e)
         {
-            /*
-            if (this.MouseDragEnabled && this.mouseDragContext.IsDragging && this.mouseDragContext.DraggingItem != null)
+            if (!this.MouseDragEnabled || !this.mouseDragContext.IsDragging)
             {
-                this.mouseDragContext.DraggingItem.Position = new Point(
-                    e.X - mouseDragContext.MouseDownPoint.X + mouseDragContext.StartPosition.X,
-                    e.Y - mouseDragContext.MouseDownPoint.Y + mouseDragContext.StartPosition.Y);
+                return;
+            }
+
+            foreach (var item in this.mouseDragContext.DraggingItems ?? Enumerable.Empty<AnimationItem>())
+            {
+                if (item == null || !this.Items.Contains(item))
+                {
+                    continue;
+                }
+
+                Point startPosition = this.mouseDragContext.StartPositions[item];
+                if (this.mouseDragContext.LayerMove && item is OverlayAnimator layer)
+                {
+                    float scale = this.GlobalScale;
+                    layer.Options.PosX = Math.Max(-100000, Math.Min(100000, (int)Math.Round((e.X - this.mouseDragContext.MouseDownPoint.X) / scale) + startPosition.X));
+                    layer.Options.PosY = Math.Max(-100000, Math.Min(100000, (int)Math.Round((e.Y - this.mouseDragContext.MouseDownPoint.Y) / scale) + startPosition.Y));
+                }
+                else
+                {
+                    item.Position = new Point(e.X - this.mouseDragContext.MouseDownPoint.X + startPosition.X, e.Y - this.mouseDragContext.MouseDownPoint.Y + startPosition.Y);
+                }
 
                 //处理拖拽保存
-                if (this.MouseDragSaveEnabled && (Control.ModifierKeys & Keys.Control) != 0)
+                if (!this.mouseDragContext.LayerMove && this.MouseDragSaveEnabled && (Control.ModifierKeys & Keys.Control) != 0)
                 {
                     var dragSize = SystemInformation.DragSize;
                     var dragBox = new Rectangle(mouseDragContext.MouseDownPoint, new Point(dragSize.Width, dragSize.Height));
                     if (!dragBox.Contains(new Point(e.X, e.Y)))
                     {
-                        var e2 = new AnimationItemEventArgs(this.mouseDragContext.DraggingItem);
+                        var e2 = new AnimationItemEventArgs(item);
                         this.OnItemDragSave(e2);
                         if (e2.Handled)
                         {
                             this.mouseDragContext.IsDragging = false;
+                            this.Capture = false;
                         }
                     }
                 }
             }
-            */
-            foreach (var draggingItem in this.mouseDragContext.DraggingItems ?? Enumerable.Empty<AnimationItem>())
-            {
-                if (this.MouseDragEnabled && this.mouseDragContext.IsDragging && draggingItem != null)
-                {
-                    draggingItem.Position = new Point(
-                        e.X - mouseDragContext.MouseDownPoint.X + mouseDragContext.StartPosition.X,
-                        e.Y - mouseDragContext.MouseDownPoint.Y + mouseDragContext.StartPosition.Y);
-
-                    //处理拖拽保存
-                    if (this.MouseDragSaveEnabled && (Control.ModifierKeys & Keys.Control) != 0)
-                    {
-                        var dragSize = SystemInformation.DragSize;
-                        var dragBox = new Rectangle(mouseDragContext.MouseDownPoint, new Point(dragSize.Width, dragSize.Height));
-                        if (!dragBox.Contains(new Point(e.X, e.Y)))
-                        {
-                            var e2 = new AnimationItemEventArgs(draggingItem);
-                            this.OnItemDragSave(e2);
-                            if (e2.Handled)
-                            {
-                                this.mouseDragContext.IsDragging = false;
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (this.mouseDragContext.IsDragging && this.IsPaused && this.Visible)
+            if (this.IsPaused && this.Visible)
             {
                 this.Invalidate();
             }
@@ -447,7 +438,9 @@ namespace WzComparerR2.Controls
         {
             public bool IsDragging;
             public Point MouseDownPoint;
-            public Point StartPosition;
+            public MouseButtons Button;
+            public bool LayerMove;
+            public Dictionary<AnimationItem, Point> StartPositions;
             public AnimationItem DraggingItem;
             public IEnumerable<AnimationItem> DraggingItems;
         }

@@ -185,7 +185,6 @@
             this.colorPickerPicBoxBgColor = new DevComponents.DotNetBar.ColorPickerDropDown();
             this.buttonDisableOverlayAni = new DevComponents.DotNetBar.ButtonItem();
             this.buttonHitboxOverlay = new DevComponents.DotNetBar.ButtonItem();
-            this.buttonLoadMultiFrameAniList = new DevComponents.DotNetBar.ButtonItem();
             this.buttonMergeChatBalloonRing = new DevComponents.DotNetBar.ButtonItem();
             this.buttonOverlayExtractGifEx = new DevComponents.DotNetBar.ButtonItem();
             this.textBoxX1 = new DevComponents.DotNetBar.Controls.TextBoxX();
@@ -2395,13 +2394,6 @@
             this.buttonMergeChatBalloonRing.Text = "말풍선 반지 합치기";
             this.buttonMergeChatBalloonRing.Click += new System.EventHandler(this.buttonMergeChatBalloonRing_Click);
             //
-            // buttonLoadMultiFrameAniList
-            // 
-            this.buttonLoadMultiFrameAniList.Name = "buttonLoadMultiFrameAniList";
-            this.buttonLoadMultiFrameAniList.Text = "멀티프레임 로드";
-            this.buttonLoadMultiFrameAniList.Tooltip = "찾아지는 프레임들의 목록을 불러옵니다. 불러온 목록 중 하나를 선택하여 중첩시킬 수 있습니다.";
-            this.buttonLoadMultiFrameAniList.Click += new System.EventHandler(this.buttonLoadMultiFrameAniList_Click);
-            // 
             // colorPickerPicBoxBgColor
             // 
             this.colorPickerPicBoxBgColor.AutoExpandOnClick = true;
@@ -3771,7 +3763,6 @@
         private DevComponents.DotNetBar.ButtonItem buttonItemGifSetting;
         private DevComponents.DotNetBar.ButtonItem buttonDisableOverlayAni;
         private DevComponents.DotNetBar.ButtonItem buttonHitboxOverlay; 
-        private DevComponents.DotNetBar.ButtonItem buttonLoadMultiFrameAniList;
         private DevComponents.DotNetBar.ButtonItem buttonMergeChatBalloonRing;
         private DevComponents.DotNetBar.ButtonItem buttonOverlayExtractGifEx;
         private System.Windows.Forms.ContextMenuStrip contextMenuStrip2;

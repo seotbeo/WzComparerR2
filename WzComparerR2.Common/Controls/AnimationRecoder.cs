@@ -9,7 +9,7 @@ using WzComparerR2.Animation;
 
 namespace WzComparerR2.Controls
 {
-    public class AnimationRecoder
+    public class AnimationRecoder : IDisposable
     {
         public AnimationRecoder(GraphicsDevice graphicsDevice)
         {
@@ -74,7 +74,14 @@ namespace WzComparerR2.Controls
             {
                 if (animation.Item1 != null)
                 {
-                    animation.Item1.Update(elapsed);
+                    if (animation.Item1 is OverlayAnimator layer)
+                    {
+                        layer.Seek((int)CurrentTime.TotalMilliseconds - this.ItemTimes[animation.Item2].Item1);
+                    }
+                    else
+                    {
+                        animation.Item1.Update(elapsed);
+                    }
                 }
             }
         }
@@ -105,6 +112,21 @@ namespace WzComparerR2.Controls
 
         private void DrawAnimation()
         {
+            Matrix world = Matrix.CreateTranslation(-this._viewport.Left, -this._viewport.Top, 0);
+            if (_targetSize != _viewport.Size)
+            {
+                world *= Matrix.CreateScale(
+                    1f * _targetSize.X / _viewport.Width,
+                    1f * _targetSize.Y / _viewport.Height,
+                    1f);
+            }
+
+            var playingItems = GetPlayingAni((int)CurrentTime.TotalMilliseconds);
+            this._graphics.DrawLayers(playingItems.Where(animation => animation != null).Select(animation => animation.Item1), world, this.DrawBackground);
+        }
+
+        private void DrawBackground()
+        {
             if (this.BackgroundImage != null)
             {
                 this._device.Clear(Color.Black);
@@ -116,32 +138,6 @@ namespace WzComparerR2.Controls
             else
             {
                 this._device.Clear(this.BackgroundColor);
-            }
-
-            Matrix world = Matrix.CreateTranslation(-this._viewport.Left, -this._viewport.Top, 0);
-            if (_targetSize != _viewport.Size)
-            {
-                world *= Matrix.CreateScale(
-                    1f * _targetSize.X / _viewport.Width,
-                    1f * _targetSize.Y / _viewport.Height,
-                    1f);
-            }
-
-            var playingItems = GetPlayingAni((int)CurrentTime.TotalMilliseconds);
-            foreach (var animation in playingItems.Where(_ani => _ani != null))
-            {
-                if (animation.Item1 is FrameAnimator framAni)
-                {
-                    _graphics.Draw(framAni, world);
-                }
-                else if (animation.Item1 is ISpineAnimator spineAni)
-                {
-                    _graphics.Draw(spineAni, world);
-                }
-                else if (animation.Item1 is MultiFrameAnimator multiFrameAni)
-                {
-                    _graphics.Draw(multiFrameAni, world);
-                }
             }
         }
 
@@ -229,6 +225,127 @@ namespace WzComparerR2.Controls
             if (maxFrameDelay != null && maxFrameDelay < preferredFrameDelay)
             {
                 maxFrameDelay = preferredFrameDelay;
+            }
+
+            if (this.Items.Any(item => item is OverlayAnimator))
+            {
+                var boundaries = new SortedSet<int> { 0, this.MaxLength };
+                for (int i = 0; i < this.Items.Count; i++)
+                {
+                    int start = this.ItemTimes[i].Item1;
+                    int end = this.ItemTimes[i].Item2;
+                    var layerBoundaries = new SortedSet<long> { start, end };
+                    var animatedRanges = new List<Tuple<long, long>>();
+
+                    void AddAnimatedRange(long first, long last)
+                    {
+                        first = Math.Max(start, first);
+                        last = Math.Min(end, last);
+                        if (first < last)
+                        {
+                            layerBoundaries.Add(first);
+                            layerBoundaries.Add(last);
+                            animatedRanges.Add(Tuple.Create(first, last));
+                        }
+                    }
+
+                    if (this.Items[i] is OverlayAnimator layer)
+                    {
+                        var options = layer.Options;
+                        if (layer.IsSpine)
+                        {
+                            AddAnimatedRange(start, end);
+                        }
+                        if (options.AlphaGradation && options.Alpha != options.AlphaDst)
+                        {
+                            if (options.AlphaEnd > options.AlphaStart)
+                            {
+                                AddAnimatedRange((long)start + options.AlphaStart, (long)start + options.AlphaEnd);
+                            }
+                            else
+                            {
+                                layerBoundaries.Add(Math.Max(start, Math.Min(end, (long)start + options.AlphaEnd)));
+                            }
+                        }
+                        if (options.ScaleGradation && options.Scale != options.ScaleDst)
+                        {
+                            if (options.ScaleEndTime > options.ScaleStartTime)
+                            {
+                                AddAnimatedRange((long)start + options.ScaleStartTime, (long)start + options.ScaleEndTime);
+                            }
+                            else
+                            {
+                                layerBoundaries.Add(Math.Max(start, Math.Min(end, (long)start + options.ScaleEndTime)));
+                            }
+                        }
+                        if (layer.MovementLength > options.MoveStartTime)
+                        {
+                            AddAnimatedRange((long)start + options.MoveStartTime, (long)start + layer.MovementLength);
+                        }
+                        if (layer.RotationLength > options.RotationStartTime)
+                        {
+                            AddAnimatedRange((long)start + options.RotationStartTime, (long)start + layer.RotationLength);
+                        }
+
+                        var frames = layer.Frames;
+                        if (frames != null && frames.Count > 0)
+                        {
+                            for (long cycle = start; cycle < end; cycle += layer.ContentLength)
+                            {
+                                long time = cycle;
+                                for (int frame = layer.FirstFrame; frame <= layer.LastFrame && time < end; frame++)
+                                {
+                                    long next = Math.Min(end, time + (frames.Count == 1 ? layer.ContentLength : frames[frame].Delay));
+                                    layerBoundaries.Add(next);
+                                    if (frames[frame].A0 != frames[frame].A1)
+                                    {
+                                        AddAnimatedRange(time, next);
+                                    }
+                                    time = next;
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        AddAnimatedRange(start, end);
+                    }
+
+                    long[] layerPoints = layerBoundaries.ToArray();
+                    foreach (long time in layerPoints)
+                    {
+                        boundaries.Add((int)time);
+                    }
+                    for (int point = 1; point < layerPoints.Length; point++)
+                    {
+                        long first = layerPoints[point - 1];
+                        long last = layerPoints[point];
+                        if (animatedRanges.Any(range => range.Item1 < last && range.Item2 > first))
+                        {
+                            for (long time = first + preferredFrameDelay; time <= last - preferredFrameDelay; time += preferredFrameDelay)
+                            {
+                                boundaries.Add((int)time);
+                            }
+                        }
+                    }
+                }
+
+                int[] points = boundaries.Where(t => t >= 0 && t <= this.MaxLength).ToArray();
+                var timeline = new List<int>();
+                for (int point = 1; point < points.Length; point++)
+                {
+                    int remaining = points[point] - points[point - 1];
+                    if (maxFrameDelay.HasValue)
+                    {
+                        while (remaining > maxFrameDelay.Value)
+                        {
+                            timeline.Add(maxFrameDelay.Value);
+                            remaining -= maxFrameDelay.Value;
+                        }
+                    }
+                    timeline.Add(remaining);
+                }
+                return timeline.ToArray();
             }
 
             // only calculate the first layer
@@ -361,21 +478,29 @@ namespace WzComparerR2.Controls
             return null;
         }
 
-        public void End()
+        public void Dispose()
         {
-            var binding = _device.GetRenderTargets();
-            _device.SetRenderTargets(_oldBuffer);
-            this._device = null;
-            this._oldBuffer = null;
-
-            for (int i = 0; i < binding.Length; i++)
+            if (this._device == null)
             {
-                binding[i].RenderTarget.Dispose();
+                return;
             }
-
-            _eff.Dispose();
-            _sb.Dispose();
-            _graphics.End(true);
+            try
+            {
+                if (this._oldBuffer != null)
+                {
+                    this._device.SetRenderTargets(this._oldBuffer);
+                }
+            }
+            finally
+            {
+                this._rt2d?.Dispose();
+                this._rt2d = null;
+                this._eff?.Dispose();
+                this._sb?.Dispose();
+                this._graphics.End(true);
+                this._device = null;
+                this._oldBuffer = null;
+            }
         }
     }
 }

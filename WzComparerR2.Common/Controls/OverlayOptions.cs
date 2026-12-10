@@ -14,6 +14,13 @@ namespace WzComparerR2.Controls
             this.Vertices = new List<Point>();
         }
 
+        public OverlayOptions Clone()
+        {
+            var clone = (OverlayOptions)this.MemberwiseClone();
+            clone.Vertices = new List<Point>(this.Vertices);
+            return clone;
+        }
+
         public int AniOffset { get; set; }
         public int AniStartIndex {  get; set; }
         public int AniEndIndex { get; set; }
@@ -24,7 +31,8 @@ namespace WzComparerR2.Controls
 
         public int PngDelay { get; set; }
 
-        public bool FullMove { get; set; }
+        public int MoveStartTime { get; set; }
+        public bool FullMove { get; set; } = true;
         public int SpeedX { get; set; }
         public int SpeedY { get; set; }
         public int GoX { get; set; }
@@ -32,7 +40,24 @@ namespace WzComparerR2.Controls
 
         public bool FlipX { get; set; }
         public bool FlipY { get; set; }
+
         public int Angle { get; set; }
+        public int RotationStartTime { get; set; }
+        public int RotationSpeed { get; set; }
+        public int RotationAmount { get; set; }
+        public bool FullRotate { get; set; } = true;
+
+        public int Scale { get; set; } = 100;
+        public bool ScaleGradation { get; set; }
+        public int ScaleDst { get; set; } = 100;
+        public int ScaleStartTime { get; set; }
+        public int ScaleEndTime { get; set; }
+        public bool FullScale { get; set; } = true;
+
+        public OverlayMaskingType MaskingType { get; set; }
+        public bool MaskOutside { get; set; }
+
+        public OverlayOutlineStyle OutlineStyle { get; set; }
 
         public bool RectAutoArea { get; set; }
         public Point RectLT { get; set; }
@@ -50,6 +75,19 @@ namespace WzComparerR2.Controls
         public int AlphaEnd { get; set; }
 
         public List<Point> Vertices { get; set; }
+    }
+
+    public enum OverlayMaskingType
+    {
+        None = 0,
+        Erase,
+        Keep
+    }
+
+    public enum OverlayOutlineStyle
+    {
+        Solid = 0,
+        Dashed = 1
     }
 
     public enum OverlayShapeType

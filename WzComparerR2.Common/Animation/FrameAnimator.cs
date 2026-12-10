@@ -60,6 +60,28 @@ namespace WzComparerR2.Animation
             return CurrentFrame?.Rectangle ?? Rectangle.Empty;
         }
 
+        public int GetFrameStartTime(int index)
+        {
+            if (index < 0 || index >= this._timeline.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index));
+            }
+            return this._timeline[index];
+        }
+
+        public int GetFrameRangeLength(int start, int end)
+        {
+            if (start < 0 || start >= this._timeline.Length - 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(start));
+            }
+            if (end < start || end >= this._timeline.Length - 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(end));
+            }
+            return this._timeline[end + 1] - this._timeline[start];
+        }
+
         public KeyFrame[] GetKeyFrames()
         {
             return this.Data.Frames.Select(f =>

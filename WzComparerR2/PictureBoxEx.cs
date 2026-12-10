@@ -21,12 +21,13 @@ using WzComparerR2.WzLib;
 
 namespace WzComparerR2
 {
-    public class PictureBoxEx : AnimationControl
+    public partial class PictureBoxEx : AnimationControl
     {
         public PictureBoxEx() : base()
         {
             this.AutoAdjustPosition = true;
             this.sbInfo = new StringBuilder();
+            this.OverlayTransformChanged += (sender, e) => this.OverlayLayersChanged?.Invoke(this, EventArgs.Empty);
         }
 
         public bool AutoAdjustPosition { get; set; }
@@ -136,11 +137,11 @@ namespace WzComparerR2
             return FrameAnimationData.CreateFromPngNode(node, this.GraphicsDevice, PluginBase.PluginManager.FindWz);
         }
 
-        public FrameAnimationData CaptureAnimation(IEnumerable<AnimationItem> aniItems, IEnumerable<Tuple<int, int>> aniItemTimes, int time = 0)
+        public FrameAnimationData CaptureAnimation(IEnumerable<AnimationItem> aniItems, IEnumerable<Tuple<int, int>> aniItemTimes, int time = 0, Point? targetSize = null)
         {
             var frameAnimationData = new FrameAnimationData();
 
-            var rec = new AnimationRecoder(this.GraphicsDevice);
+            using var rec = new AnimationRecoder(this.GraphicsDevice);
             rec.Items.AddRange(aniItems);
             rec.ItemTimes.AddRange(aniItemTimes);
             int length = rec.GetMaxLength();
@@ -157,19 +158,19 @@ namespace WzComparerR2
             foreach (var aniItem in rec.Items)
             {
                 var rect = aniItem.Measure();
-                bounds = Microsoft.Xna.Framework.Rectangle.Union(bounds, rect);
+                rect.Offset(aniItem.Position);
+                bounds = UnionVisibleBounds(bounds, rect);
             }
-            rec.Begin(bounds);
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                bounds = new Rectangle(0, 0, 1, 1);
+            }
+            rec.Begin(bounds, targetSize);
             rec.Draw();
             var t2d = rec.GetPngTexture();
             var frame = new Frame(t2d, new Point(-bounds.Left, -bounds.Top), 0, 120, true);
             frameAnimationData.Frames.Add(frame);
-            rec.End();
-
-            if (frameAnimationData.Frames.Count > 0)
-                return frameAnimationData;
-            else
-                return null;
+            return frameAnimationData;
         }
 
         public List<System.Drawing.Bitmap> GetSpineDefault(Wz_Node node)
@@ -226,14 +227,9 @@ namespace WzComparerR2
             this.ShowOverlayAni = false;
         }
 
-        // 애니메이션 중첩
-        public void ShowOverlayAnimation(FrameAnimationData data, string multiFrameInfo = null, bool isPngFrameAni = false)
-        {
-            this.ShowOverlayAnimation(new FrameAnimator(data), multiFrameInfo, isPngFrameAni);
-        }
-
         public void ShowAnimation(AnimationItem animator)
         {
+            this.ShowOverlayAni = false;
             DisposeItemList();
 
             AddItem(animator);
@@ -246,93 +242,7 @@ namespace WzComparerR2
             this.Invalidate();
         }
 
-        // 애니메이션 중첩
-        public void ShowOverlayAnimation(AnimationItem animator, string multiFrameInfo, bool isPngFrameAni)
-        {
-            if (!ShowOverlayAni)
-            {
-                ShowOverlayAni = !ShowOverlayAni;
-                DisposeItemList();
-            }
-
-            bool removeTopItem = true;
-            FrameAnimator baseAniItem;
-            if (this.Items.Count == 0 || this.Items[this.Items.Count - 1] is not FrameAnimator)
-            {
-                var tmpFrame = new Frame(null, Point.Zero, 0, 0, true);
-                var tmpFrameAnimationData = new FrameAnimationData();
-                tmpFrameAnimationData.Frames.Add(tmpFrame);
-                baseAniItem = new FrameAnimator(tmpFrameAnimationData);
-                removeTopItem = false;
-            }
-            else baseAniItem = (FrameAnimator)this.Items[this.Items.Count - 1];
-
-            FrameAnimator aniItem = (FrameAnimator)animator;
-
-            var frmOverlayAniOptions = new FrmOverlayAniOptions(aniItem.Data.Frames, multiFrameInfo, isPngFrameAni);
-            OverlayOptions options = null;
-            int frameEnd = 0;
-
-            // 정보 받아오기
-            if (frmOverlayAniOptions.ShowDialog() == DialogResult.OK)
-            {
-                options = frmOverlayAniOptions.GetValues();
-                if (options == null) return;
-                options.AniStartIndex = options.AniStartIndex == -1 ? 0 : options.AniStartIndex;
-                frameEnd = options.AniEndIndex == -1 ? aniItem.Data.Frames.Count - 1 : options.AniEndIndex;
-
-                if (options.AniStartIndex > frameEnd)
-                {
-                    DisposeAnimationItem(aniItem);
-                    return;
-                }
-            }
-            else
-            {
-                DisposeAnimationItem(aniItem);
-                return;
-            }
-
-            // png 하나의 딜레이 설정
-            if (isPngFrameAni)
-            {
-                if (options.PngDelay == 0)
-                {
-                    DisposeAnimationItem(aniItem);
-                    return;
-                }
-                aniItem.Data.Frames[0].Delay = options.PngDelay;
-            }
-
-            if (options.FlipX || options.FlipY)
-            {
-                FrameAnimationData.ApplyFlip(this.GraphicsDevice, aniItem.Data, options.FlipX, options.FlipY);
-            }
-
-            if (options.Angle != 0)
-            {
-                FrameAnimationData.ApplyRotation(this.GraphicsDevice, aniItem.Data, options.Angle);
-            }
-
-            if ((options.SpeedX != 0 && options.GoX != 0) || (options.SpeedY != 0 && options.GoY != 0))
-            {
-                FrameAnimationData.ApplyMovement(this.GraphicsDevice, aniItem.Data, options.SpeedX, options.SpeedY, options.GoX, options.GoY, options.FullMove, options.AniStartIndex, ref frameEnd);
-            }
-            var newAniItem = new FrameAnimator(FrameAnimationData.MergeAnimationData(baseAniItem.Data, aniItem.Data,
-                    this.GraphicsDevice, options.AniOffset, options.PosX, options.PosY, options.AniStartIndex, frameEnd, options, GetAlphaTimeline(options)));
-            
-            if (removeTopItem) RemoveTopItem();
-            AddItem(newAniItem);
-
-            if (this.AutoAdjustPosition)
-            {
-                this.AdjustPosition();
-            }
-
-            this.Invalidate();
-        }
-
-        public bool ShowChatBalloonRingOverlay(MultiFrameAnimationData data)
+        public bool ShowChatBalloonRingOverlay(MultiFrameAnimationData data, string sourcePath)
         {
             string[] required = { "nw", "n", "ne", "w", "c", "e", "sw", "s", "se" };
             if (required.Any(key => !data.Frames.TryGetValue(key, out var frames) || frames.Count == 0))
@@ -393,330 +303,101 @@ namespace WzComparerR2
                 throw;
             }
 
-            if (!this.ShowOverlayAni)
-            {
-                this.DisposeItemList();
-                this.ShowOverlayAni = true;
-            }
-            if (this.Items.Count > 0 && this.Items[this.Items.Count - 1] is FrameAnimator baseAnimator)
-            {
-                result = FrameAnimationData.MergeAnimationData(baseAnimator.Data, result, this.GraphicsDevice, 0, 0, 0, 0, result.Frames.Count - 1, options, null);
-                this.RemoveTopItem();
-            }
-            this.AddItem(new FrameAnimator(result));
-            if (this.AutoAdjustPosition)
-            {
-                this.AdjustPosition();
-            }
-            this.Invalidate();
+            this.AddOverlayLayer(new FrameAnimator(result), sourcePath, "말풍선 반지");
             return true;
         }
 
-        public void AddHitboxOverlay(FrameAnimationData autoData)
+        public void AddHitboxOverlay(FrameAnimationData autoData, string sourcePath)
         {
-            bool removeTopItem = true;
-            FrameAnimator baseAniItem;
-            if (this.Items.Count == 0 || this.Items[this.Items.Count - 1] is not FrameAnimator)
-            {
-                var tmpFrame = new Frame(null, Point.Zero, 0, 0, true);
-                var tmpFrameAnimationData = new FrameAnimationData();
-                tmpFrameAnimationData.Frames.Add(tmpFrame);
-                baseAniItem = new FrameAnimator(tmpFrameAnimationData);
-                removeTopItem = false;
-            }
-            else baseAniItem = (FrameAnimator)this.Items[this.Items.Count - 1];
-
-            FrameAnimator aniItem;
-
+            int duration = Math.Max(120, this.MaxLength);
             var config = ImageHandlerConfig.Default;
-            /*
-            var baseDelayAll = 0;
-            foreach (var frame in baseAniItem.Data.Frames)
+            using (var dialog = new FrmOverlayRectOptions(autoData != null))
             {
-                baseDelayAll += frame.Delay;
-            }
-            */
-            var baseDelayAll = this.MaxLength;
-
-            var frmOverlayAniOptions = new FrmOverlayRectOptions(0, baseDelayAll, config, autoData != null);
-            OverlayOptions options = null;
-            var frameEnd = 0;
-
-            if (frmOverlayAniOptions.ShowDialog() == DialogResult.OK)
-            {
-                options = frmOverlayAniOptions.GetValues(config);
-                if (options == null) return;
-
-                FrameAnimationData aniItemData = null;
-                if (!options.RectAutoArea)
+                if (dialog.ShowDialog() != DialogResult.OK)
                 {
-                    var alphaTimeline = GetAlphaTimeline(options);
-                    frameEnd = alphaTimeline.Count - 1;
-                    switch (options.ShapeType)
+                    return;
+                }
+
+                var options = dialog.GetValues();
+                List<FrameAnimationData.TimelineData> timeline = options.RectAutoArea && autoData != null
+                    ? this.GetAutoAreaTimeline(autoData, options.RectLT, duration)
+                    : new List<FrameAnimationData.TimelineData>
                     {
-                        case OverlayShapeType.Rectangle:
-                            var width = -options.RectLT.X + options.RectRB.X;
-                            var height = -options.RectLT.Y + options.RectRB.Y;
-                            if (width <= 0 || height <= 0)
-                            {
-                                MessageBoxEx.Show("입력한 범위가 올바르지 않습니다.", "범위 설정 오류");
-                                return;
-                            }
-                            aniItemData = FrameAnimationData.CreateRectData(this.GraphicsDevice, config.OverlayRectColor.Value, alphaTimeline);
-                            break;
-                        case OverlayShapeType.Circle:
-                            if (options.RectRadius <= 0)
-                            {
-                                MessageBoxEx.Show("입력한 반지름이 올바르지 않습니다.", "범위 설정 오류");
-                                return;
-                            }
-                            aniItemData = FrameAnimationData.CreateCircleData(this.GraphicsDevice, options.RectRadius, config.OverlayRectColor.Value, alphaTimeline);
-                            break;
-                        case OverlayShapeType.Polygon:
-                            if (options.Vertices.Count <= 1)
-                            {
-                                MessageBoxEx.Show("정점이 최소 2개 필요합니다.", "범위 설정 오류");
-                                return;
-                            }
-                            aniItemData = FrameAnimationData.CreatePolygonData(this.GraphicsDevice, options.Vertices, config.OverlayRectColor.Value, alphaTimeline);
-                            break;
-                        default:
-                            break;
-                    }
-                }
-                else if (autoData != null)
+                        new FrameAnimationData.TimelineData { LT = options.RectLT, RB = options.RectRB, Delay = duration }
+                    };
+
+                FrameAnimationData data;
+                FrameAnimationData outline;
+                if (options.RectAutoArea || options.ShapeType == OverlayShapeType.Rectangle)
                 {
-                    var alphaTimeline = GetAutoAreaTimeline(options, autoData);
-                    aniItemData = FrameAnimationData.CreateRectData(this.GraphicsDevice, config.OverlayRectColor.Value, alphaTimeline);
-                    frameEnd = aniItemData?.Frames.Count - 1 ?? 0;
+                    if (!options.RectAutoArea && (options.RectRB.X <= options.RectLT.X || options.RectRB.Y <= options.RectLT.Y))
+                    {
+                        MessageBoxEx.Show("입력한 범위가 올바르지 않습니다.", "범위 설정 오류");
+                        return;
+                    }
+                    data = FrameAnimationData.CreateRectData(this.GraphicsDevice, System.Drawing.Color.White, timeline, drawOutline: false);
+                    outline = FrameAnimationData.CreateRectData(this.GraphicsDevice, System.Drawing.Color.White, timeline, drawOutline: true);
+                }
+                else if (options.ShapeType == OverlayShapeType.Circle)
+                {
+                    if (options.RectRadius <= 0)
+                    {
+                        MessageBoxEx.Show("반지름은 0보다 커야 합니다.", "범위 설정 오류");
+                        return;
+                    }
+                    data = FrameAnimationData.CreateCircleData(this.GraphicsDevice, options.RectRadius, System.Drawing.Color.White, timeline, drawOutline: false);
+                    outline = FrameAnimationData.CreateCircleData(this.GraphicsDevice, options.RectRadius, System.Drawing.Color.White, timeline, drawOutline: true);
+                }
+                else
+                {
+                    if (options.Vertices.Count < 3)
+                    {
+                        MessageBoxEx.Show("정점이 최소 3개 필요합니다.", "범위 설정 오류");
+                        return;
+                    }
+                    data = FrameAnimationData.CreatePolygonData(this.GraphicsDevice, options.Vertices, System.Drawing.Color.White, timeline, drawOutline: false);
+                    outline = FrameAnimationData.CreatePolygonData(this.GraphicsDevice, options.Vertices, System.Drawing.Color.White, timeline, drawOutline: true);
+                }
+                if (data == null)
+                {
+                    return;
                 }
 
-                if (aniItemData == null) return;
-
-                aniItem = new FrameAnimator(aniItemData);
+                options.Color = config.OverlayRectColor.Value.ToXnaColor();
+                options.Alpha = config.OverlayRectAlpha;
+                options.AlphaEnd = duration;
+                options.AniEndTime = duration;
+                options.AniEndIndex = -1;
+                options.AniOffset = 0;
+                options.PngDelay = data.Frames.Sum(frame => frame.Delay);
+                this.AddOverlayLayer(new FrameAnimator(data), sourcePath, "범위", false, options, true, outline == null ? null : new FrameAnimator(outline));
             }
-            else return;
-
-            if ((options.SpeedX != 0 && options.GoX != 0) || (options.SpeedY != 0 && options.GoY != 0))
-            {
-                FrameAnimationData.ApplyMovement(this.GraphicsDevice, aniItem.Data, options.SpeedX, options.SpeedY, options.GoX, options.GoY, false, 0, ref frameEnd);
-            }
-            var newAniItem = new FrameAnimator(FrameAnimationData.MergeAnimationData(baseAniItem.Data, aniItem.Data,
-                    this.GraphicsDevice, options.AniStartTime, 0, 0, 0, frameEnd, options, null));
-
-            if (removeTopItem) RemoveTopItem();
-            AddItem(newAniItem);
-
-            if (this.AutoAdjustPosition)
-            {
-                this.AdjustPosition();
-            }
-
-            this.Invalidate();
         }
 
-        private List<FrameAnimationData.TimelineData> GetAlphaTimeline(OverlayOptions options)
+        private List<FrameAnimationData.TimelineData> GetAutoAreaTimeline(FrameAnimationData data, Point offset, int duration)
         {
-            var ret = new List<FrameAnimationData.TimelineData>();
-            var lt = options.RectLT;
-            var rb = options.RectRB;
-            var totalLength = options.AniEndTime - options.AniStartTime;
-            if (totalLength <= 0)
-            {
-                return ret;
-            }
-            const int minInterval = 30;
-            if (options.AlphaGradation && options.AlphaStart <= options.AlphaEnd)
-            {
-                if (options.AniStartTime < options.AlphaStart)
-                {
-                    ret.Add(new FrameAnimationData.TimelineData()
-                    {
-                        LT = lt,
-                        RB = rb,
-                        Alpha = options.Alpha,
-                        Delay = options.AlphaStart - options.AniStartTime
-                    });
-                }
-
-                var gradationLength = options.AlphaEnd - options.AlphaStart;
-                if (gradationLength > 0)
-                {
-                    var count = gradationLength / minInterval;
-                    if (count == 0)
-                    {
-                        ret.Add(new FrameAnimationData.TimelineData()
-                        {
-                            LT = lt,
-                            RB = rb,
-                            Alpha = (options.Alpha + options.AlphaDst) / 2,
-                            Delay = gradationLength
-                        });
-                    }
-                    else
-                    {
-                        var length = minInterval;
-                        for (var i = 0; i < count; i++, length += minInterval)
-                        {
-                            var left = gradationLength - length;
-                            var alpha = (options.Alpha * left + options.AlphaDst * length) / (float)gradationLength;
-                            ret.Add(new FrameAnimationData.TimelineData()
-                            {
-                                LT = lt,
-                                RB = rb,
-                                Alpha = (int)alpha,
-                                Delay = (left < minInterval) ? (minInterval + left) : minInterval
-                            });
-                        }
-                    }
-                }
-
-                if (options.AniEndTime > options.AlphaEnd)
-                {
-                    ret.Add(new FrameAnimationData.TimelineData()
-                    {
-                        LT = lt,
-                        RB = rb,
-                        Alpha = options.AlphaDst,
-                        Delay = options.AniEndTime - options.AlphaEnd
-                    });
-                }
-            }
-            else
-            {
-                ret.Add(new FrameAnimationData.TimelineData()
-                {
-                    LT = lt,
-                    RB = rb,
-                    Alpha = options.Alpha,
-                    Delay = totalLength
-                });
-            }
-
-            return ret.GroupBy(t => new { t.Alpha, t.LT, t.RB }).Select(g => new FrameAnimationData.TimelineData()
-                {
-                    LT = g.Key.LT,
-                    RB = g.Key.RB,
-                    Alpha = g.Key.Alpha,
-                    Delay = g.Sum(t => t.Delay)
-                }).ToList();
-        }
-
-        private List<FrameAnimationData.TimelineData> GetAutoAreaTimeline(OverlayOptions options, FrameAnimationData data)
-        {
-            var ret = new List<FrameAnimationData.TimelineData>();
-            var startTime = options.AniStartTime;
-            var endTime = options.AniEndTime;
-            var move = options.RectLT;
-            var time = 0;
+            var timeline = new List<FrameAnimationData.TimelineData>();
+            int time = 0;
             foreach (var frame in data.Frames)
             {
-                if (time > endTime) break;
-
-                var delay = frame.Delay;
-                if (time < startTime)
+                if (time >= duration)
                 {
-                    if (time + frame.Delay > startTime)
-                    {
-                        if (time + frame.Delay <= endTime)
-                        {
-                            delay = time + frame.Delay - startTime;
-                        }
-                        else
-                        {
-                            delay = endTime - startTime;
-                        }
-                        ret.Add(new FrameAnimationData.TimelineData()
-                        {
-                            LT = frame.LT + move,
-                            RB = frame.RB + move,
-                            Alpha = options.Alpha,
-                            Delay = delay,
-                        });
-                    }
+                    break;
                 }
-                else if (time + frame.Delay <= endTime)
+                if (frame.Delay <= 0)
                 {
-                    ret.Add(new FrameAnimationData.TimelineData()
-                    {
-                        LT = frame.LT + move,
-                        RB = frame.RB + move,
-                        Alpha = options.Alpha,
-                        Delay = delay,
-                    });
+                    continue;
                 }
-                else if (time + frame.Delay > endTime)
+                int delay = Math.Min(frame.Delay, duration - time);
+                timeline.Add(new FrameAnimationData.TimelineData
                 {
-                    delay = endTime - time;
-                    ret.Add(new FrameAnimationData.TimelineData()
-                    {
-                        LT = frame.LT + move,
-                        RB = frame.RB + move,
-                        Alpha = options.Alpha,
-                        Delay = delay,
-                    });
-                }
-                time += frame.Delay;
+                    LT = frame.LT + offset,
+                    RB = frame.RB + offset,
+                    Delay = delay,
+                });
+                time += delay;
             }
-
-            return ret;
-        }
-
-        public void ShowSpineOverlayAnimation(AnimationItem aniItem, int endPoint)
-        {
-            if (!ShowOverlayAni)
-            {
-                ShowOverlayAni = !ShowOverlayAni;
-                DisposeItemList();
-            }
-
-            var frmOverlayAniOptions = new FrmOverlayAniOptions(new List<Frame>(), null, false);
-            frmOverlayAniOptions.SetSpine();
-            OverlayOptions options = new OverlayOptions();
-
-            // 정보 받아오기
-            if (frmOverlayAniOptions.ShowDialog() == DialogResult.OK)
-            {
-                options = frmOverlayAniOptions.GetValues();
-            }
-            else
-            {
-                DisposeAnimationItem(aniItem);
-                return;
-            }
-
-            if (aniItem is SpineAnimatorV2 spinev2)
-            {
-                spinev2.Skeleton.FlipX ^= options.FlipX;
-                spinev2.Skeleton.FlipY ^= options.FlipY;
-                spinev2.Skeleton.X += options.PosX;
-                spinev2.Skeleton.Y += options.PosY;
-            }
-            else if (aniItem is SpineAnimatorV4 spinev4)
-            {
-                if (options.FlipX)
-                {
-                    spinev4.Skeleton.ScaleX = -spinev4.Skeleton.ScaleX;
-                }
-                if (options.FlipY)
-                {
-                    spinev4.Skeleton.ScaleY = -spinev4.Skeleton.ScaleY * (Spine.Bone.yDown ? -1 : 1);
-                }
-                spinev4.Skeleton.X += options.PosX;
-                spinev4.Skeleton.Y += options.PosY;
-            }
-            if (aniItem is ISpineAnimator spine)
-            {
-                spine.RepeatInterval = endPoint;
-            }
-            AddItem(aniItem, options.AniOffset, endPoint);
-
-            if (this.AutoAdjustPosition)
-            {
-                this.AdjustPosition();
-            }
-
-            this.Invalidate();
+            return timeline;
         }
 
         public void AdjustPosition()
@@ -724,44 +405,23 @@ namespace WzComparerR2
             if (this.Items.Count <= 0)
                 return;
 
-            //var animator = this.Items[0];
-            var animator = this.Items[this.Items.Count - 1];
+            var animator = this.Items[0];
             var rect = new Rectangle();
             if (animator is FrameAnimator)
             {
                 var aniItem = (FrameAnimator)animator;
                 rect = aniItem.Data.GetBound();
-                aniItem.Position = new Point(-rect.Left, -rect.Top);
-            }
-            else if (animator is AnimationItem aniItem)
-            {
-                rect = aniItem.Measure();
-                aniItem.Position = new Point(-rect.Left, -rect.Top);
             }
             else if (animator is MultiFrameAnimator)
             {
                 var multiAniItem = (MultiFrameAnimator)animator;
                 rect = multiAniItem.Data.GetBound(multiAniItem.SelectedAnimationName);
-                multiAniItem.Position = new Point(-rect.Left, -rect.Top);
             }
-
-            var l = (int)(-rect.Left * this.GlobalScale);
-            var t = (int)(-rect.Top * this.GlobalScale);
-            foreach (var item in this.Items)
+            else if (animator is AnimationItem aniItem)
             {
-                if (item is FrameAnimator frameAni)
-                {
-                    frameAni.Position = new Point(l, t);
-                }
-                else if (item is AnimationItem aniItem)
-                {
-                    aniItem.Position = new Point(l, t);
-                }
-                else if (item is MultiFrameAnimator multiAniItem)
-                {
-                    multiAniItem.Position = new Point(l, t);
-                }
+                rect = aniItem.Measure();
             }
+            animator.Position = new Point((int)(-rect.Left * this.GlobalScale), (int)(-rect.Top * this.GlobalScale));
         }
 
         public void UpdateLength(int index)
@@ -775,7 +435,7 @@ namespace WzComparerR2
 
         public bool SaveAsPng(AnimationItem aniItem, string fileName, ImageHandlerConfig config, bool showOptions)
         {
-            var rec = new AnimationRecoder(this.GraphicsDevice);
+            using var rec = new AnimationRecoder(this.GraphicsDevice);
             rec.Items.Add(aniItem);
             rec.ResetAll();
 
@@ -845,12 +505,10 @@ namespace WzComparerR2
             }
 
             bool isPlaying = this.IsPlaying;
-            bool recStarted = false;
             try
             {
                 this.IsPlaying = false;
                 rec.Begin(bounds, targetSize);
-                recStarted = true;
                 rec.Draw();
                 using (var texture = rec.GetPngTexture())
                 {
@@ -878,10 +536,6 @@ namespace WzComparerR2
             }
             finally
             {
-                if (recStarted)
-                {
-                    rec.End();
-                }
                 rec.BackgroundImage?.Dispose();
                 this.IsPlaying = isPlaying;
             }
@@ -889,7 +543,7 @@ namespace WzComparerR2
 
         public bool SaveAsGif(IEnumerable<AnimationItem> aniItem, IEnumerable<Tuple<int, int>> aniItemTime, string fileName, ImageHandlerConfig config, GifEncoder encoder, bool showOptions)
         {
-            var rec = new AnimationRecoder(this.GraphicsDevice);
+            using var rec = new AnimationRecoder(this.GraphicsDevice);
             var cap = encoder.Compatibility;
 
             rec.Items.AddRange(aniItem);
@@ -897,35 +551,31 @@ namespace WzComparerR2
             int length = rec.GetMaxLength();
             int delay = Math.Max(cap.MinFrameDelay, config.MinDelay);
             int[] timeline = null;
-            if (!cap.IsFixedFrameRate && rec.Items.Count <= 1)
+            if (!cap.IsFixedFrameRate && (rec.Items.Count <= 1 || rec.Items.Any(item => item is OverlayAnimator)))
             {
                 timeline = rec.GetGifTimeLine(delay, cap.MaxFrameDelay);
             }
 
             // calc available canvas area
             rec.ResetAll();
-            Microsoft.Xna.Framework.Rectangle bounds = new Rectangle();
-            foreach (var item in rec.Items)
+            Rectangle bounds = Rectangle.Empty;
+            var delays = (IEnumerable<int>)timeline ?? Enumerable.Range(0, Math.Max(1, (int)Math.Ceiling((double)length / delay)))
+                .Select(index => Math.Min(delay, Math.Max(1, length - index * delay)));
+            foreach (int frameDelay in delays)
             {
-                var rect = item.Measure();
-                bounds = Microsoft.Xna.Framework.Rectangle.Union(bounds, rect);
-            }
-            if (length > 0)
-            {
-                IEnumerable<int> delays = timeline?.Take(timeline.Length - 1)
-                    ?? Enumerable.Range(0, (int)Math.Ceiling(1.0 * length / delay) - 1);
-
-                foreach (var frameDelay in delays)
+                foreach (var item in rec.Items)
                 {
-                    rec.Update(TimeSpan.FromMilliseconds(frameDelay));
-                    foreach (var item in rec.Items)
-                    {
-                        var rect = item.Measure();
-                        bounds = Microsoft.Xna.Framework.Rectangle.Union(bounds, rect);
-                    }
+                    var rect = item.Measure();
+                    rect.Offset(item.Position);
+                    bounds = UnionVisibleBounds(bounds, rect);
                 }
+                rec.Update(TimeSpan.FromMilliseconds(frameDelay));
             }
-            bounds.Offset(aniItem.First().Position);
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                bounds = new Rectangle(0, 0, 1, 1);
+            }
+            rec.ResetAll();
 
             // customize clip/scale options
             AnimationClipOptions clipOptions = new AnimationClipOptions()
@@ -1198,6 +848,7 @@ namespace WzComparerR2
                 bool isPlaying = this.IsPlaying;
                 try
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     this.IsPlaying = false;
                     rec.Begin(bounds, targetSize);
                     if (startTime > 0)
@@ -1211,6 +862,10 @@ namespace WzComparerR2
                         int currentTime = await task;
                         context.Progress = currentTime;
                     }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {
@@ -1227,7 +882,6 @@ namespace WzComparerR2
                 }
                 finally
                 {
-                    rec.End();
                     this.IsPlaying = isPlaying;
                 }
             }
@@ -1239,11 +893,38 @@ namespace WzComparerR2
         public override AnimationItem GetItemAt(int x, int y)
         {
             //固定获取当前显示的物件 无论鼠标在哪
+            if (this.ShowOverlayAni)
+            {
+                var point = new Vector2(x - this.Padding.Left, y - this.Padding.Top);
+                for (int index = this.Items.Count - 1; index >= 0; index--)
+                {
+                    if (this.Items[index] is OverlayAnimator layer && layer.IsVisible && this.CurrentTime >= this.ItemTimes[index].Item1 && this.CurrentTime < this.ItemTimes[index].Item2)
+                    {
+                        var local = Vector2.Transform((point - layer.Position.ToVector2()) / this.GlobalScale, Matrix.Invert(layer.Transform));
+                        if (layer.Source.Measure().Contains((int)Math.Floor(local.X), (int)Math.Floor(local.Y)))
+                        {
+                            return layer;
+                        }
+                    }
+                }
+                return null;
+            }
             return this.Items.Count > 0 ? this.Items[0] : null;
         }
 
         public override IEnumerable<AnimationItem> GetItemsAt(int x, int y)
         {
+            if (this.ShowOverlayAni)
+            {
+                var item = this.GetItemAt(x, y) as OverlayAnimator;
+                if (item != null)
+                {
+                    this.SelectedOverlayLayer = item;
+                    this.OverlayLayersChanged?.Invoke(this, EventArgs.Empty);
+                    return new AnimationItem[] { item };
+                }
+                return Enumerable.Empty<AnimationItem>();
+            }
             return this.Items;
         }
 
@@ -1355,6 +1036,13 @@ namespace WzComparerR2
         {
             switch (animationItem)
             {
+                case OverlayAnimator layer:
+                    this.DisposeAnimationItem(layer.Source);
+                    if (layer.Outline != null)
+                    {
+                        this.DisposeAnimationItem(layer.Outline);
+                    }
+                    break;
                 case FrameAnimator frameAni:
                     if (frameAni.Data?.Frames != null)
                     {
@@ -1435,6 +1123,7 @@ namespace WzComparerR2
 
         public void DisposeItemList()
         {
+            this.SelectedOverlayLayer = null;
             if (this.Items.Count > 0)
             {
                 var itemsCopy = new List<AnimationItem>(this.Items);
@@ -1444,6 +1133,7 @@ namespace WzComparerR2
                     this.DisposeAnimationItem(aniItem);
                 }
             }
+            this.OverlayLayersChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 }

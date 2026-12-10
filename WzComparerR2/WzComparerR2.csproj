@@ -90,9 +90,6 @@
     <Compile Update="FrmOverlayPolygonOptions.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Update="FrmOverlaySpineOptions.cs">
-      <SubType>Form</SubType>
-    </Compile>
     <Compile Update="FrmOverlayRectOptions.cs">
       <SubType>Form</SubType>
     </Compile>

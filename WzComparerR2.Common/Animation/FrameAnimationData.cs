@@ -89,15 +89,13 @@ namespace WzComparerR2.Animation
                 return null;
         }
 
-        public static FrameAnimationData CreateRectData(GraphicsDevice graphicsDevice, System.Drawing.Color baseColor, IEnumerable<TimelineData> alphaTimeline)
+        public static FrameAnimationData CreateRectData(GraphicsDevice graphicsDevice, System.Drawing.Color baseColor, IEnumerable<TimelineData> timeline, bool drawOutline, OverlayOutlineStyle outlineStyle = OverlayOutlineStyle.Solid)
         {
             var thickness = 2;
 
             var tmpFrameAnimationData = new FrameAnimationData();
-            var outlineColor = baseColor.ToXnaColor();
-            foreach (var item in alphaTimeline)
+            foreach (var item in timeline)
             {
-                var alpha = item.Alpha;
                 var length = item.Delay;
                 var lt = item.LT;
                 var rb = item.RB;
@@ -112,7 +110,22 @@ namespace WzComparerR2.Animation
                     continue;
                 }
 
-                var fillColor = System.Drawing.Color.FromArgb((255 * alpha / 100), baseColor).ToXnaColor();
+                var fillColor = baseColor.ToXnaColor();
+
+                if (drawOutline)
+                {
+                    using var bitmap = new System.Drawing.Bitmap(width, height);
+                    using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+                    using (var pen = new System.Drawing.Pen(baseColor, thickness))
+                    {
+                        graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+                        ApplyOutlineStyle(pen, outlineStyle);
+                        int inset = thickness / 2;
+                        graphics.DrawRectangle(pen, inset, inset, Math.Max(0, width - thickness), Math.Max(0, height - thickness));
+                    }
+                    tmpFrameAnimationData.Frames.Add(new Frame(bitmap.ToTexture(graphicsDevice), origin, 0, length, true));
+                    continue;
+                }
 
                 using SpriteBatchEx spriteBatch = new SpriteBatchEx(graphicsDevice);
                 Rectangle rectangle = new Rectangle(0, 0, width, height);
@@ -124,7 +137,6 @@ namespace WzComparerR2.Animation
                 spriteBatch.Begin();
 
                 spriteBatch.FillRectangle(rectangle, fillColor);
-                spriteBatch.DrawThickRectangle(rectangle, outlineColor, thickness);
 
                 spriteBatch.End();
                 graphicsDevice.SetRenderTarget(null);
@@ -139,15 +151,14 @@ namespace WzComparerR2.Animation
                 return null;
         }
 
-        public static FrameAnimationData CreateCircleData(GraphicsDevice graphicsDevice, int radius, System.Drawing.Color baseColor, IEnumerable<TimelineData> alphaTimeline)
+        public static FrameAnimationData CreateCircleData(GraphicsDevice graphicsDevice, int radius, System.Drawing.Color baseColor, IEnumerable<TimelineData> timeline, bool drawOutline, OverlayOutlineStyle outlineStyle = OverlayOutlineStyle.Solid)
         {
             int thickness = 2;
 
             var tmpFrameAnimationData = new FrameAnimationData();
             var outlineColor = baseColor;
-            foreach (var item in alphaTimeline)
+            foreach (var item in timeline)
             {
-                var alpha = item.Alpha;
                 var length = item.Delay;
                 var pos = item.LT;
                 var x = pos.X;
@@ -161,7 +172,7 @@ namespace WzComparerR2.Animation
                     continue;
                 }
 
-                var fillColor = System.Drawing.Color.FromArgb((255 * alpha / 100), baseColor);
+                var fillColor = baseColor;
 
                 using var bmp = new System.Drawing.Bitmap(radius * 2, radius * 2);
                 using (var g = System.Drawing.Graphics.FromImage(bmp))
@@ -169,12 +180,19 @@ namespace WzComparerR2.Animation
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     using (var brush = new System.Drawing.SolidBrush(fillColor))
                     {
-                        g.FillEllipse(brush, 0, 0, radius * 2, radius * 2);
+                        if (!drawOutline)
+                        {
+                            g.FillEllipse(brush, 0, 0, radius * 2, radius * 2);
+                        }
                     }
                     using (var pen = new System.Drawing.Pen(outlineColor, thickness))
                     {
                         int inset = thickness / 2;
-                        g.DrawEllipse(pen, inset, inset, radius * 2 - thickness, radius * 2 - thickness);
+                        if (drawOutline)
+                        {
+                            ApplyOutlineStyle(pen, outlineStyle);
+                            g.DrawEllipse(pen, inset, inset, radius * 2 - thickness, radius * 2 - thickness);
+                        }
                     }
                 }
 
@@ -188,7 +206,7 @@ namespace WzComparerR2.Animation
                 return null;
         }
 
-        public static FrameAnimationData CreatePolygonData(GraphicsDevice graphicsDevice, IEnumerable<Point> vertices, System.Drawing.Color baseColor, IEnumerable<TimelineData> alphaTimeline)
+        public static FrameAnimationData CreatePolygonData(GraphicsDevice graphicsDevice, IEnumerable<Point> vertices, System.Drawing.Color baseColor, IEnumerable<TimelineData> timeline, bool drawOutline, OverlayOutlineStyle outlineStyle = OverlayOutlineStyle.Solid)
         {
             int thickness = 2;
 
@@ -201,9 +219,8 @@ namespace WzComparerR2.Animation
 
             System.Drawing.Point[] drawingVertices = vertices.Select(p => new System.Drawing.Point(p.X - rx, p.Y - ry)).ToArray();
 
-            foreach (var item in alphaTimeline)
+            foreach (var item in timeline)
             {
-                var alpha = item.Alpha;
                 var length = item.Delay;
                 var pos = item.LT;
                 var x = pos.X;
@@ -217,7 +234,7 @@ namespace WzComparerR2.Animation
                     continue;
                 }
 
-                var fillColor = System.Drawing.Color.FromArgb((255 * alpha / 100), baseColor);
+                var fillColor = baseColor;
 
                 using var bmp = new System.Drawing.Bitmap(rw, rh);
                 using (var g = System.Drawing.Graphics.FromImage(bmp))
@@ -225,11 +242,18 @@ namespace WzComparerR2.Animation
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     using (var brush = new System.Drawing.SolidBrush(fillColor))
                     {
-                        g.FillPolygon(brush, drawingVertices);
+                        if (!drawOutline)
+                        {
+                            g.FillPolygon(brush, drawingVertices);
+                        }
                     }
                     using (var pen = new System.Drawing.Pen(outlineColor, thickness))
                     {
-                        g.DrawPolygon(pen, drawingVertices);
+                        if (drawOutline)
+                        {
+                            ApplyOutlineStyle(pen, outlineStyle);
+                            g.DrawPolygon(pen, drawingVertices);
+                        }
                     }
                 }
 
@@ -243,64 +267,36 @@ namespace WzComparerR2.Animation
                 return null;
         }
 
-        private static void AppendAddFrames(FrameAnimationData anime, FrameAnimationData addData, GraphicsDevice graphicsDevice,
-            ref int addCount, int addMax,
-            List<TimelineData> alphaTimeline, ref int alphaIndex, ref int alphaDelayRemain, ref int alpha,
-            OverlayOptions options)
+        private static void ApplyOutlineStyle(System.Drawing.Pen pen, OverlayOutlineStyle style)
         {
-            bool applyAlphaTimeline = (alphaTimeline?.Count ?? 0) > 0;
+            if (style == OverlayOutlineStyle.Dashed)
+            {
+                pen.DashPattern = new[] { 5f / pen.Width, 5f / pen.Width };
+                pen.DashCap = System.Drawing.Drawing2D.DashCap.Flat;
+            }
+        }
 
+        private static void AppendAddFrames(FrameAnimationData anime, FrameAnimationData addData, GraphicsDevice graphicsDevice,
+            ref int addCount, int addMax, OverlayOptions options)
+        {
             while (addCount < addMax)
             {
                 Frame frame = addData.Frames[addCount];
-                int frameDelayRemain = frame.Delay;
-
-                while (frameDelayRemain > 0)
+                if (frame.Delay > 0)
                 {
-                    int thisDelay = frameDelayRemain;
-                    if (applyAlphaTimeline)
-                    {
-                        thisDelay = Math.Min(thisDelay, alphaDelayRemain);
-                    }
-
                     Texture2D texture = frame.Texture;
-                    if (texture != null && (alpha != 100 || options.Color != Color.White))
+                    if (texture != null && options.Color != Color.White)
                     {
-                        texture = CopyTexture(graphicsDevice, texture, color: options.Color, alpha: alpha);
+                        texture = CopyTexture(graphicsDevice, texture, color: options.Color);
                     }
-
-                    Frame newFrame = new Frame(texture, frame.Origin, frame.Z, thisDelay, frame.Blend);
-
-                    anime.Frames.Add(newFrame);
-
-                    frameDelayRemain -= thisDelay;
-
-                    if (applyAlphaTimeline)
-                    {
-                        alphaDelayRemain -= thisDelay;
-                        if (alphaDelayRemain <= 0)
-                        {
-                            if (alphaIndex < alphaTimeline.Count - 1)
-                            {
-                                alphaIndex++;
-                                alpha = alphaTimeline[alphaIndex].Alpha;
-                                alphaDelayRemain = alphaTimeline[alphaIndex].Delay;
-                            }
-                            else
-                            {
-                                alphaDelayRemain = int.MaxValue;
-                            }
-                        }
-                    }
+                    anime.Frames.Add(new Frame(texture, frame.Origin, frame.Z, frame.Delay, frame.Blend));
                 }
-
                 addCount++;
             }
         }
 
         public static FrameAnimationData MergeAnimationData(FrameAnimationData baseData, FrameAnimationData addData, GraphicsDevice graphicsDevice,
-            int delayOffset, int moveX, int moveY, int frameStart, int frameEnd, OverlayOptions options,
-            List<TimelineData> alphaTimeline)
+            int delayOffset, int moveX, int moveY, int frameStart, int frameEnd, OverlayOptions options)
         {
             var anime = new FrameAnimationData();
             int baseCount = 0;
@@ -312,11 +308,6 @@ namespace WzComparerR2.Animation
             int baseDelayAll = 0;
             int addDelayAll = 0;
             int globalDelay = 0;
-
-            bool applyAlphaTimeline = (alphaTimeline?.Count ?? 0) > 0;
-            int alphaIndex = 0;
-            int alpha = applyAlphaTimeline ? alphaTimeline[0].Alpha : 100;
-            int alphaDelayRemain = applyAlphaTimeline ? alphaTimeline[0].Delay : int.MaxValue;
 
             // dispose useless textures
             for (int i = 0; i < frameStart; i++)
@@ -379,10 +370,7 @@ namespace WzComparerR2.Animation
                 }
                 */
                 AppendAddFrames(anime, addData, graphicsDevice,
-                    ref addCount, addMax,
-                    alphaTimeline, ref alphaIndex, ref alphaDelayRemain, ref alpha,
-                    options);
-
+                    ref addCount, addMax, options);
             }
             else // base 애니메이션 중에 add 애니메이션 재생
             {
@@ -420,15 +408,11 @@ namespace WzComparerR2.Animation
                     while (baseCount < baseMax && addCount < addMax)
                     {
                         int thisDelay = Math.Min(baseData.Frames[baseCount].Delay, addData.Frames[addCount].Delay);
-                        if (applyAlphaTimeline)
-                        {
-                            thisDelay = Math.Min(thisDelay, alphaDelayRemain);
-                        }
 
                         Point newOrigin;
                         globalDelay += thisDelay;
 
-                        Frame thisFrame = new Frame(MergeFrameTextures(baseData.Frames[baseCount], addData.Frames[addCount], graphicsDevice, alpha, options, out newOrigin),
+                        Frame thisFrame = new Frame(MergeFrameTextures(baseData.Frames[baseCount], addData.Frames[addCount], graphicsDevice, 100, options, out newOrigin),
                             newOrigin, baseData.Frames[baseCount].Z, thisDelay, baseData.Frames[baseCount].Blend);
 
                         anime.Frames.Add(thisFrame);
@@ -436,23 +420,6 @@ namespace WzComparerR2.Animation
                         baseData.Frames[baseCount].Delay -= thisDelay;
                         addData.Frames[addCount].Delay -= thisDelay;
 
-                        if (applyAlphaTimeline)
-                        {
-                            alphaDelayRemain -= thisDelay;
-                            if (alphaDelayRemain <= 0)
-                            {
-                                if (alphaIndex < alphaTimeline.Count - 1)
-                                {
-                                    alphaIndex++;
-                                    alpha = alphaTimeline[alphaIndex].Alpha;
-                                    alphaDelayRemain = alphaTimeline[alphaIndex].Delay;
-                                }
-                                else
-                                {
-                                    alphaDelayRemain = int.MaxValue;
-                                }
-                            }
-                        }
 
                         if (baseData.Frames[baseCount].Delay <= 0)
                         {
@@ -501,9 +468,7 @@ namespace WzComparerR2.Animation
                     }
                     */
                     AppendAddFrames(anime, addData, graphicsDevice,
-                        ref addCount, addMax,
-                        alphaTimeline, ref alphaIndex, ref alphaDelayRemain, ref alpha,
-                        options);
+                        ref addCount, addMax, options);
                 }
             }
 
@@ -594,203 +559,62 @@ namespace WzComparerR2.Animation
             return renderTarget;
         }
 
-        public static void ApplyFlip(GraphicsDevice graphicsDevice, FrameAnimationData data, bool filpX, bool flipY)
+        public static FrameAnimationData CopyFrames(IEnumerable<Frame> frames, GraphicsDevice graphicsDevice)
         {
-            var result = new List<Frame>();
-            var dispose = new List<Frame>();
-
-            foreach (var frame in data.Frames)
+            var result = new FrameAnimationData();
+            var bindings = graphicsDevice.GetRenderTargets();
+            try
             {
-                if (frame.Texture == null)
+                try
                 {
-                    result.Add(frame);
-                    continue;
-                }
-
-                SpriteEffects se = SpriteEffects.None;
-                var newX = frame.Origin.X;
-                var newY = frame.Origin.Y;
-
-                if (filpX)
-                {
-                    se |= SpriteEffects.FlipHorizontally;
-                    newX = frame.Texture.Width - frame.Origin.X;
-                }
-                if (flipY)
-                {
-                    se |= SpriteEffects.FlipVertically;
-                    newY = frame.Texture.Height - frame.Origin.Y;
-                }
-                var newTexture = CopyTexture(graphicsDevice, frame.Texture, se: se);
-                var newFrame = new Frame(newTexture, new Point(newX, newY), frame.Z, frame.Delay, frame.Blend);
-                result.Add(newFrame);
-                dispose.Add(frame);
-            }
-
-            foreach (var frame in dispose)
-            {
-                if (frame.Texture != null && !frame.Texture.IsDisposed)
-                {
-                    frame.Texture.Dispose();
-                }
-            }
-
-            data.Frames = result;
-        }
-
-        public static void ApplyRotation(GraphicsDevice graphicsDevice, FrameAnimationData data, int angle)
-        {
-            var result = new List<Frame>();
-            var dispose = new List<Frame>();
-
-            angle = ((angle) + 360) % 360;
-            if (angle == 0) return;
-            float rad = MathHelper.ToRadians(angle);
-
-            foreach (var frame in data.Frames)
-            {
-                if (frame.Texture == null)
-                {
-                    result.Add(frame);
-                    continue;
-                }
-
-                SpriteEffects se = SpriteEffects.None;
-                var rotateOrigin = frame.Origin;
-
-                var newRect = GetRotationBound(new Rectangle(0, 0, frame.Texture.Width, frame.Texture.Height), rad, rotateOrigin, out Point newOrigin);
-
-                var newTexture = CopyTexture(graphicsDevice, frame.Texture, newSize: newRect.Size, position: new Vector2(newOrigin.X, newOrigin.Y), rad: rad, origin: new Vector2(rotateOrigin.X, rotateOrigin.Y));
-                var newFrame = new Frame(newTexture, newOrigin, frame.Z, frame.Delay, frame.Blend);
-                result.Add(newFrame);
-                dispose.Add(frame);
-            }
-
-            foreach (var frame in dispose)
-            {
-                if (frame.Texture != null && !frame.Texture.IsDisposed)
-                {
-                    frame.Texture.Dispose();
-                }
-            }
-
-            data.Frames = result;
-        }
-
-        private static Rectangle GetRotationBound(Rectangle src, float rad, Point origin, out Point newOrigin)
-        {
-            var sin = (float)Math.Sin(rad);
-            var cos = (float)Math.Cos(rad);
-
-            Vector2[] pts =
-            {
-                new Vector2(-origin.X, -origin.Y),
-                new Vector2(src.Width - origin.X, -origin.Y),
-                new Vector2(-origin.X, src.Height - origin.Y),
-                new Vector2(src.Width - origin.X, src.Height - origin.Y),
-            };
-
-            float minX = float.PositiveInfinity;
-            float minY = float.PositiveInfinity;
-            float maxX = float.NegativeInfinity;
-            float maxY = float.NegativeInfinity;
-
-            for (int i = 0; i < 4; i++)
-            {
-                float x = pts[i].X;
-                float y = pts[i].Y;
-
-                float rx = x * cos - y * sin;
-                float ry = x * sin + y * cos;
-
-                if (rx < minX) minX = rx;
-                if (ry < minY) minY = ry;
-                if (rx > maxX) maxX = rx;
-                if (ry > maxY) maxY = ry;
-            }
-
-            int newW = (int)Math.Ceiling(maxX - minX);
-            int newH = (int)Math.Ceiling(maxY - minY);
-            newOrigin = new Point((int)Math.Ceiling(-minX), (int)Math.Ceiling(-minY));
-
-            return new Rectangle(0, 0, newW, newH);
-        }
-
-        public static void ApplyMovement(GraphicsDevice graphicsDevice, FrameAnimationData data, int speedX, int speedY, int goX, int goY, bool fullMove, int start, ref int end)
-        {
-            var result = new List<Frame>();
-            var dispose = new List<Frame>();
-            var interval = 30;
-            var dx = speedX / 1000f * interval;
-            var dy = speedY / 1000f * interval;
-            var count = 0;
-            var e = end;
-            bool repeated = false;
-
-            for (var i = 0; i < start; i++)
-            {
-                var frame = data.Frames[i];
-                result.Add(frame);
-            }
-            for (var i = start; i < e + 1; i++)
-            {
-                var oFrame = data.Frames[i];
-                var frame = new Frame(oFrame.Texture, oFrame.Origin, oFrame.Z, oFrame.Delay, oFrame.Blend);
-                while (frame.Delay > 0)
-                {
-                    bool finishX = Math.Abs(dx * count) >= goX;
-                    bool finishY = Math.Abs(dy * count) >= goY;
-                    int x = finishX ? frame.Origin.X - (dx >= 0 ? goX : -goX) : (int)(frame.Origin.X - dx * count);
-                    int y = finishY ? frame.Origin.Y - (dy >= 0 ? goY : -goY) : (int)(frame.Origin.Y - dy * count);
-                    var temp = new Frame(CopyTexture(graphicsDevice, frame.Texture), new Point(x, y), frame.Z, interval, frame.Blend);
-                    result.Add(temp);
-
-                    frame.Delay -= interval;
-                    if (finishX && finishY)
+                    using var spriteBatch = new SpriteBatch(graphicsDevice);
+                    foreach (var frame in frames)
                     {
-                        temp = new Frame(CopyTexture(graphicsDevice, frame.Texture), new Point(x, y), frame.Z, frame.Delay, frame.Blend);
-                        result.Add(temp);
-                        e = i;
-                        break;
-                    }
-                    count++;
-                    if (i == e && fullMove && frame.Delay <= 0 && (!finishX || !finishY))
-                    {
-                        i = start - 1;
-                        repeated = true;
+                        var copy = new Frame(null, frame.Origin, frame.Z, frame.Delay, frame.Blend)
+                        {
+                            A0 = frame.A0,
+                            A1 = frame.A1,
+                            LT = frame.LT,
+                            RB = frame.RB,
+                            Png = frame.Png,
+                            Page = frame.Page
+                        };
+                        result.Frames.Add(copy);
+                        if (frame.Texture == null)
+                        {
+                            continue;
+                        }
+                        var size = frame.AtlasRect?.Size ?? new Point(frame.Texture.Width, frame.Texture.Height);
+                        var texture = new RenderTarget2D(graphicsDevice, size.X, size.Y, false, SurfaceFormat.Bgra32, DepthFormat.None);
+                        copy.Texture = texture;
+
+                        graphicsDevice.SetRenderTarget(texture);
+                        graphicsDevice.Clear(Color.Transparent);
+                        spriteBatch.Begin(blendState: BlendState.Opaque, samplerState: SamplerState.PointClamp);
+                        spriteBatch.Draw(frame.Texture, Vector2.Zero, frame.AtlasRect, Color.White);
+                        spriteBatch.End();
                     }
                 }
-                dispose.Add(oFrame);
-            }
-            if (!repeated)
-            {
-                for (var i = e + 1; i < data.Frames.Count; i++)
+                finally
                 {
-                    var frame = data.Frames[i];
-                    int x = frame.Origin.X - (dx >= 0 ? goX : -goX);
-                    int y = frame.Origin.Y - (dy >= 0 ? goY : -goY);
-                    frame.Origin = new Point(x, y);
-                    result.Add(frame);
+                    graphicsDevice.SetRenderTargets(bindings);
                 }
+                return result;
             }
-
-            foreach (var frame in dispose)
+            catch
             {
-                if (frame.Texture != null && !frame.Texture.IsDisposed)
+                foreach (var frame in result.Frames)
                 {
-                    frame.Texture.Dispose();
+                    frame.Texture?.Dispose();
                 }
+                throw;
             }
-
-            end += result.Count - data.Frames.Count;
-            data.Frames = result;
         }
 
         public struct TimelineData
         {
             public Point LT;
             public Point RB;
-            public int Alpha;
             public int Delay;
         }
     }

@@ -78,44 +78,74 @@ namespace WzComparerR2.Controls
         private readonly Func<ProgressDialogContext, CancellationToken, Task> factory;
 
         private DialogResult dialogResult;
+        private bool running;
+        private bool closeRequested;
 
         internal DialogResult ShowDialog(IWin32Window owner)
         {
             this.dialog.Load += Dialog_Load;
             this.dialog.FormClosing += Dialog_FormClosing;
             this.dialogResult = DialogResult.None;
-            dialog.ShowDialog(owner);
-            return this.dialogResult;
+            try
+            {
+                this.dialog.ShowDialog(owner);
+                return this.dialogResult;
+            }
+            finally
+            {
+                this.dialog.Load -= Dialog_Load;
+                this.dialog.FormClosing -= Dialog_FormClosing;
+                this.dialog.Dispose();
+                this.cancellationTokenSource.Dispose();
+            }
         }
 
         private async void Dialog_Load(object sender, EventArgs e)
         {
+            bool failed = false;
+            this.running = true;
             try
             {
                 if (this.factory != null)
                 {
                     await this.factory(this, this.cancellationTokenSource.Token);
                 }
-                this.dialog.FormClosing -= Dialog_FormClosing;
-                this.dialogResult = DialogResult.OK;
-                if (this.closeOnComplete)
-                {
-                    this.dialog.Close();
-                }
+                this.dialogResult = this.cancellationTokenSource.IsCancellationRequested ? DialogResult.Cancel : DialogResult.OK;
+            }
+            catch (OperationCanceledException) when (this.cancellationTokenSource.IsCancellationRequested)
+            {
+                this.dialogResult = DialogResult.Cancel;
             }
             catch
             {
-                this.OnCancel();
-                if (this.closeOnError)
-                {
-                    this.dialog.Close();
-                }
+                failed = true;
+                this.dialogResult = DialogResult.Cancel;
+            }
+            finally
+            {
+                this.running = false;
+            }
+
+            if (this.closeRequested || this.cancellationTokenSource.IsCancellationRequested
+                || (failed ? this.closeOnError : this.closeOnComplete))
+            {
+                this.dialog.Close();
             }
         }
 
         private void Dialog_FormClosing(object sender, FormClosingEventArgs e)
         {
-            this.OnCancel();
+            if (this.running)
+            {
+                e.Cancel = true;
+                this.closeRequested = true;
+                this.dialog.Message = "취소 중...";
+                this.OnCancel();
+            }
+            else if (this.dialogResult == DialogResult.None)
+            {
+                this.dialogResult = DialogResult.Cancel;
+            }
         }
 
         private void OnCancel()

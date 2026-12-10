@@ -104,6 +104,41 @@ namespace WzComparerR2.Config
             set { this["columnWidth9"] = value; }
         }
 
+        [ConfigurationProperty("overlayPanelDetached")]
+        public ConfigItem<bool> OverlayPanelDetached
+        {
+            get { return (ConfigItem<bool>)this["overlayPanelDetached"]; }
+            set { this["overlayPanelDetached"] = value; }
+        }
+
+        [ConfigurationProperty("overlaySplitterPosition")]
+        public ConfigItem<int> OverlaySplitterPosition
+        {
+            get { return (ConfigItem<int>)this["overlaySplitterPosition"]; }
+            set { this["overlaySplitterPosition"] = value; }
+        }
+
+        [ConfigurationProperty("overlayWindowX")]
+        public ConfigItem<int> OverlayWindowX
+        {
+            get { return (ConfigItem<int>)this["overlayWindowX"]; }
+            set { this["overlayWindowX"] = value; }
+        }
+
+        [ConfigurationProperty("overlayWindowY")]
+        public ConfigItem<int> OverlayWindowY
+        {
+            get { return (ConfigItem<int>)this["overlayWindowY"]; }
+            set { this["overlayWindowY"] = value; }
+        }
+
+        [ConfigurationProperty("overlayWindowHeight")]
+        public ConfigItem<int> OverlayWindowHeight
+        {
+            get { return (ConfigItem<int>)this["overlayWindowHeight"]; }
+            set { this["overlayWindowHeight"] = value; }
+        }
+
         [ConfigurationProperty("barLayout")]
         public ConfigItem<string> BarLayout
         {
