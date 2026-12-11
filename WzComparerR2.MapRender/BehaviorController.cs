@@ -338,15 +338,20 @@ namespace WzComparerR2.MapRender
 
         public void SetHit()
         {
-            if (this.floating || !this.CanMove || this.flying)
+            float normal;
+            if (this.flying)
             {
-                this.hSpeed = 0;
+                normal = 1f;
+            }
+            else if (this.floating || !this.CanMove)
+            {
+                normal = 0f;
             }
             else
             {
-                float normal = this.curFoothold?.SlopeNormalFactor ?? 1f;
-                this.hSpeed = (this.FlipX ? -KnockbackSpeed : KnockbackSpeed) * normal;
+                normal = this.curFoothold?.SlopeNormalFactor ?? 1f;
             }
+            this.hSpeed = (this.FlipX ? -KnockbackSpeed : KnockbackSpeed) * normal;
             this.knockbackDir = this.FlipX ? -1 : 1;
 
             SetBaseState(BaseState.Hit);
@@ -871,7 +876,17 @@ namespace WzComparerR2.MapRender
 
         private void FlyToTarget(TimeSpan elapsedTime, Vector2 prevPos)
         {
-            if (this.isHitMotion || this.isDieMotion || this.isAttackMotion) return;
+            if (this.isHitMotion) // 넉백
+            {
+                this.hSpeed -= this.knockbackDir * Walk_Drag * (float)elapsedTime.TotalSeconds;
+                if (this.hSpeed * this.knockbackDir <= 0f)
+                {
+                    this.hSpeed = 0f;
+                }
+                this.relPos.X += this.hSpeed * (float)elapsedTime.TotalSeconds;
+                return;
+            }
+            if (this.isDieMotion || this.isAttackMotion) return;
 
             float gravityAcc = GravityAcc * 0.5f;
             float MaxJumpSpeed = this.SwimEnabled ? JumpSpeed * 0.8f : JumpSpeed * 0.5f;
