@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using WzComparerR2.WzLib;
 
 namespace WzComparerR2.UnityLib.Wzjs
 {
     /// <summary>
     /// WZJS v5 解碼器（逆向定案）。
-    /// <para>輸入：MonoBehaviour raw payload bytes；輸出：<see cref="WzjsNode"/> 節點樹。</para>
+    /// <para>輸入：MonoBehaviour raw payload bytes；輸出：<see cref="Wz_Node"/> 節點樹。</para>
     /// <para>
     /// 檔案佈局（全部 little-endian）：
     /// [0..4) nodeCount u32；[4..8) 常數 8；[8..144) 12 個 section 描述
@@ -36,7 +37,7 @@ namespace WzComparerR2.UnityLib.Wzjs
     /// 子節點 index 佔連續區間 [f3, f3+f4)，child order table 給出顯示順序。
     /// </para>
     /// </summary>
-    public static class WzjsImage
+    public static class WzjsParser
     {
         public const int TypeSubTree = 2;
         public const int TypeUol = 12;
@@ -60,7 +61,7 @@ namespace WzComparerR2.UnityLib.Wzjs
         }
 
         /// <summary>解析整個 payload，回傳根節點（整棵樹）。</summary>
-        public static WzjsNode Parse(byte[] data)
+        public static Wz_Node Parse(byte[] data, Func<string, object> canvasProvider = null, Wz_Node target = null)
         {
             if (data == null)
             {
@@ -216,7 +217,7 @@ namespace WzComparerR2.UnityLib.Wzjs
             }
 
             // ── 倒序組樹（子節點 index 一定大於父節點，倒序處理時子樹已完成）──
-            WzjsNode[] built = new WzjsNode[nodeCount];
+            Wz_Node[] built = new Wz_Node[nodeCount];
             for (int i = nodeCount - 1; i >= 0; i--)
             {
                 int typeTag = record(i, 0);
@@ -247,20 +248,26 @@ namespace WzComparerR2.UnityLib.Wzjs
                 WzjsValue value = DecodeValue(
                     data, typeTag, valueIndex, i, sectionCounts, sectionOffsets, poolC);
 
-                WzjsNode[] children = new WzjsNode[childCount];
+                Wz_Node node = i == 0 && target != null ? target : new Wz_Node(name);
                 for (int k = 0; k < childCount; k++)
                 {
                     int child = childTable[tableStart + k];
-                    WzjsNode childNode = built[child];
+                    Wz_Node childNode = built[child];
                     if (childNode == null)
                     {
                         throw new WzjsException("node " + child + " 被重複引用");
                     }
                     built[child] = null;
-                    children[k] = childNode;
+                    WzjsNodeMetadata.Get(childNode).Order = k;
+                    node.Nodes.Add(childNode);
                 }
 
-                built[i] = new WzjsNode(name, value, path, children, typeTag);
+                WzjsNodeMetadata.Set(node, name, value, path, typeTag, childCount);
+                if (i != 0 || target == null)
+                {
+                    node.Value = ConvertValue(value);
+                }
+                built[i] = node;
             }
 
             if (record(0, 5) != -1)
@@ -278,7 +285,53 @@ namespace WzComparerR2.UnityLib.Wzjs
             {
                 throw new WzjsException("根節點缺失");
             }
+            if (canvasProvider != null)
+            {
+                PopulateCanvases(built[0], string.Empty, canvasProvider);
+            }
             return built[0];
+        }
+
+        private static void PopulateCanvases(Wz_Node node, string path, Func<string, object> canvasProvider)
+        {
+            if (node.IsWzjsCanvas())
+            {
+                node.Value = canvasProvider(path);
+            }
+            foreach (Wz_Node child in node.Nodes)
+            {
+                string childPath = path.Length == 0 ? child.Text : path + "/" + child.Text;
+                PopulateCanvases(child, childPath, canvasProvider);
+            }
+        }
+
+        private static object ConvertValue(WzjsValue value)
+        {
+            switch (value.Kind)
+            {
+                case WzjsValueKind.U8:
+                    return (byte)value.Integer;
+                case WzjsValueKind.U16:
+                    return (ushort)value.Integer;
+                case WzjsValueKind.Int:
+                    return (int)value.Integer;
+                case WzjsValueKind.Long:
+                    return value.Integer;
+                case WzjsValueKind.Double:
+                    return value.Real;
+                case WzjsValueKind.Float2:
+                    return value.X;
+                case WzjsValueKind.Int2:
+                    return value.Int2A;
+                case WzjsValueKind.Vector:
+                    return new Wz_Vector((int)Math.Round(value.X), (int)Math.Round(value.Y));
+                case WzjsValueKind.String:
+                    return value.Text;
+                case WzjsValueKind.Uol:
+                    return new Wz_Uol(value.Text);
+                default:
+                    return null;
+            }
         }
 
         private static WzjsValue DecodeValue(

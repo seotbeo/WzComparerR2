@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.IO.Compression;
 
@@ -18,6 +18,7 @@ namespace WzComparerR2.UnityLib.Unity
         public const int FormatRgb24 = 3;
         public const int FormatRgba32 = 4;
         public const int FormatArgb32 = 5;
+        public const int FormatDXT5 = 12;
         public const int FormatBgra32 = 14;
 
         private const int MaxTextureDimension = 32768;
@@ -101,6 +102,112 @@ namespace WzComparerR2.UnityLib.Unity
                     return output;
                 }
 
+                case FormatDXT5:
+                {
+                    int blockCountX = (width + 3) / 4;
+                    int blockCountY = (height + 3) / 4;
+                    int needed = blockCountX * blockCountY * 16;
+                    RequireLength(data, needed, "DXT5");
+
+                    byte[] output = new byte[pixelCount * 4];
+                    byte[] alphas = new byte[8];
+                    byte[] colorR = new byte[4];
+                    byte[] colorG = new byte[4];
+                    byte[] colorB = new byte[4];
+
+                    int offset = 0;
+                    for (int by = 0; by < blockCountY; by++)
+                    {
+                        for (int bx = 0; bx < blockCountX; bx++)
+                        {
+                            byte a0 = data[offset];
+                            byte a1 = data[offset + 1];
+                            alphas[0] = a0;
+                            alphas[1] = a1;
+
+                            if (a0 > a1)
+                            {
+                                for (int i = 1; i <= 6; i++)
+                                {
+                                    alphas[i + 1] = (byte)(((7 - i) * a0 + i * a1) / 7);
+                                }
+                            }
+                            else
+                            {
+                                for (int i = 1; i <= 4; i++)
+                                {
+                                    alphas[i + 1] = (byte)(((5 - i) * a0 + i * a1) / 5);
+                                }
+                                alphas[6] = 0;
+                                alphas[7] = 255;
+                            }
+
+                            ulong alphaIndices = 0;
+                            for (int i = 0; i < 6; i++)
+                            {
+                                alphaIndices |= (ulong)data[offset + 2 + i] << (8 * i);
+                            }
+
+                            ushort c0 = (ushort)(data[offset + 8] | (data[offset + 9] << 8));
+                            ushort c1 = (ushort)(data[offset + 10] | (data[offset + 11] << 8));
+
+                            int r0 = (c0 >> 11) & 0x1F;
+                            int g0 = (c0 >> 5) & 0x3F;
+                            int b0 = c0 & 0x1F;
+                            colorR[0] = (byte)((r0 << 3) | (r0 >> 2));
+                            colorG[0] = (byte)((g0 << 2) | (g0 >> 4));
+                            colorB[0] = (byte)((b0 << 3) | (b0 >> 2));
+
+                            int r1 = (c1 >> 11) & 0x1F;
+                            int g1 = (c1 >> 5) & 0x3F;
+                            int b1 = c1 & 0x1F;
+                            colorR[1] = (byte)((r1 << 3) | (r1 >> 2));
+                            colorG[1] = (byte)((g1 << 2) | (g1 >> 4));
+                            colorB[1] = (byte)((b1 << 3) | (b1 >> 2));
+
+                            colorR[2] = (byte)((2 * colorR[0] + colorR[1]) / 3);
+                            colorG[2] = (byte)((2 * colorG[0] + colorG[1]) / 3);
+                            colorB[2] = (byte)((2 * colorB[0] + colorB[1]) / 3);
+
+                            colorR[3] = (byte)((colorR[0] + 2 * colorR[1]) / 3);
+                            colorG[3] = (byte)((colorG[0] + 2 * colorG[1]) / 3);
+                            colorB[3] = (byte)((colorB[0] + 2 * colorB[1]) / 3);
+
+                            uint colorIndices = (uint)(
+                                data[offset + 12] |
+                                (data[offset + 13] << 8) |
+                                (data[offset + 14] << 16) |
+                                (data[offset + 15] << 24)
+                            );
+
+                            offset += 16;
+
+                            for (int py = 0; py < 4; py++)
+                            {
+                                int y = by * 4 + py;
+                                if (y >= height) continue;
+
+                                for (int px = 0; px < 4; px++)
+                                {
+                                    int x = bx * 4 + px;
+                                    if (x >= width) continue;
+
+                                    int pIdx = py * 4 + px;
+                                    int aCode = (int)((alphaIndices >> (3 * pIdx)) & 0x07);
+                                    int cCode = (int)((colorIndices >> (2 * pIdx)) & 0x03);
+
+                                    int j = (y * width + x) * 4;
+                                    output[j] = colorR[cCode];
+                                    output[j + 1] = colorG[cCode];
+                                    output[j + 2] = colorB[cCode];
+                                    output[j + 3] = alphas[aCode];
+                                }
+                            }
+                        }
+                    }
+                    return output;
+                }
+
                 default:
                     throw new UnityException("지원하지 않는 TextureFormat: " + format);
             }
@@ -131,6 +238,11 @@ namespace WzComparerR2.UnityLib.Unity
             if (objectData == null)
             {
                 throw new ArgumentNullException(nameof(objectData));
+            }
+
+            if (texture.IsEmpty)
+            {
+                return Array.Empty<byte>();
             }
 
             byte[] raw;

@@ -55,11 +55,6 @@ namespace WzComparerR2.UnityLib.Unity
             get { return this.position >= this.length; }
         }
 
-        public void SetLittleEndian(bool littleEndian)
-        {
-            this.IsLittleEndian = littleEndian;
-        }
-
         public void Skip(int count)
         {
             this.Take(count);

@@ -68,7 +68,7 @@ namespace WzComparerR2.UnityLib.Unity
         /// <summary>開啟磁碟上的 bundle 檔。</summary>
         public static UnityFsBundle Open(string path)
         {
-            return new UnityFsBundle(new UnityFileDataStream(path), true);
+            return Open(new UnityFileDataStream(path), true);
         }
 
         /// <summary>從任意隨機讀取來源開啟 bundle。</summary>
@@ -78,7 +78,18 @@ namespace WzComparerR2.UnityLib.Unity
             {
                 throw new ArgumentNullException(nameof(source));
             }
-            return new UnityFsBundle(source, ownsSource);
+            try
+            {
+                return new UnityFsBundle(source, ownsSource);
+            }
+            catch
+            {
+                if (ownsSource)
+                {
+                    source.Dispose();
+                }
+                throw;
+            }
         }
 
         public IReadOnlyList<BundleNode> Nodes
@@ -103,17 +114,6 @@ namespace WzComparerR2.UnityLib.Unity
                 }
             }
             return -1;
-        }
-
-        /// <summary>讀整個 node。</summary>
-        public byte[] ReadNode(int nodeIndex)
-        {
-            BundleNode node = this.GetNode(nodeIndex);
-            if (node.Size > int.MaxValue)
-            {
-                throw new UnityException(string.Format("node {0} 太大，無法讀入記憶體", node.Name));
-            }
-            return this.ReadNodeRange(nodeIndex, 0, (int)node.Size);
         }
 
         /// <summary>讀取 node 內 [offset, offset+length) 的資料，只解壓落到的 block。</summary>
@@ -171,6 +171,15 @@ namespace WzComparerR2.UnityLib.Unity
                 remaining -= take;
             }
             return output;
+        }
+
+        internal void ClearBlockCache()
+        {
+            lock (this.cacheLock)
+            {
+                this.blockCache.Clear();
+                this.blockCacheOrder.Clear();
+            }
         }
 
         public void Dispose()

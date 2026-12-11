@@ -1,7 +1,7 @@
 using System;
 using WzComparerR2.WzLib;
 
-namespace WzComparerR2.UnityLib.Classic
+namespace WzComparerR2.UnityLib.Wzjs
 {
     /// <summary>
     /// Classic 資料集的目錄 → <see cref="Wz_Type"/> 對應。
@@ -16,7 +16,7 @@ namespace WzComparerR2.UnityLib.Classic
     /// <c>String/*</c> → String、<c>Sound/*</c> → Sound…以此類推。
     /// </para>
     /// </summary>
-    public static class ClassicWzTypeMap
+    public static class WzjsTypeMap
     {
         /// <summary>
         /// 依資產路徑（如 <c>Character/Cap/01002000</c> 或 <c>Character\Cap\01002000</c>）

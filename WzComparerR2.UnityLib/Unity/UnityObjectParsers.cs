@@ -151,7 +151,7 @@ namespace WzComparerR2.UnityLib.Unity
             reader.Align4();
             int width = reader.I32();
             int height = reader.I32();
-            if (width <= 0 || height <= 0 || width > 32768 || height > 32768)
+            if (width < 0 || height < 0 || (width == 0) != (height == 0) || width > 32768 || height > 32768)
             {
                 throw new UnityException(string.Format(
                     "Texture2D {0} 크기 오류: {1}x{2}", name, width, height));
@@ -198,6 +198,11 @@ namespace WzComparerR2.UnityLib.Unity
             ulong streamOffset = reader.U64();
             uint streamSize = reader.U32();
             string streamPath = reader.AlignedString();
+
+            if (width == 0 && (completeImageSize != 0 || imageDataSize != 0 || streamSize != 0 || !string.IsNullOrEmpty(streamPath)))
+            {
+                throw new UnityException("빈 Texture2D에 픽셀 데이터가 있습니다: " + name);
+            }
 
             return new UnityTexture2DInfo(
                 name, width, height, completeImageSize, mipsStripped, textureFormat, mipCount,
@@ -452,6 +457,7 @@ namespace WzComparerR2.UnityLib.Unity
         public int TextureFormat { get; private set; }
         public int MipCount { get; private set; }
         public int TextureDimension { get; private set; }
+        public bool IsEmpty => this.Width == 0 && this.Height == 0;
 
         /// <summary>內嵌 image data 的大小（streamed 時為 0）。</summary>
         public uint ImageDataSize { get; private set; }

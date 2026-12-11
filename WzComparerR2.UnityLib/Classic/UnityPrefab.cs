@@ -1,7 +1,8 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using WzComparerR2.UnityLib.Unity;
 using WzComparerR2.WzLib;
+using WzComparerR2.UnityLib.Wzjs;
 
 namespace WzComparerR2.UnityLib.Classic
 {
@@ -31,18 +32,18 @@ namespace WzComparerR2.UnityLib.Classic
             string fileName = bundle + " [" + this.nodeIndex + "]";
             foreach (var obj in this.file.Objects)
             {
-                if (obj.ClassId != 213 && obj.ClassId != 28)
+                if (obj.ClassId != 28)
                     continue;
 
-                string folderName = obj.ClassId == 213 ? ClassicWzBridge.SpriteNodeName : ClassicWzBridge.TextureNodeName;
-                Wz_Node folder = root.Nodes[folderName] ?? root.Nodes.Add(folderName);
+                string folderName = WzjsNodeBuilder.TextureNodeName;
+                Wz_Node prefabFolder = root.Nodes[WzjsNodeBuilder.PrefabNodeName] ?? root.Nodes.Add(WzjsNodeBuilder.PrefabNodeName);
+                Wz_Node folder = prefabFolder.Nodes[folderName] ?? prefabFolder.Nodes.Add(folderName);
                 Wz_Node fileNode = folder.Nodes[fileName] ?? folder.Nodes.Add(fileName);
                 UnityEntryLocation location = this.GetLocation(obj);
                 string name = this.ReadImageName(source, location);
                 string caption = string.IsNullOrWhiteSpace(name) ? obj.PathId.ToString() : name + " [" + obj.PathId + "]";
-                string path = folderName + "/" + fileName + "/" + caption;
-                fileNode.Nodes.Add(caption).Value = new UnityCanvas(source, path, () =>
-                    obj.ClassId == 28 ? source.RenderPrefabTexture(location) : this.RenderSprite(source, location));
+                string path = WzjsNodeBuilder.PrefabNodeName + "/" + folderName + "/" + fileName + "/" + caption;
+                fileNode.Nodes.Add(caption).Value = new UnityCanvas(source, path, () => source.RenderPrefabTexture(location));
             }
         }
 
@@ -59,16 +60,6 @@ namespace WzComparerR2.UnityLib.Classic
             {
                 return null;
             }
-        }
-
-        private byte[] RenderSprite(ClassicWzSource source, UnityEntryLocation location)
-        {
-            var sprite = UnityObjectParsers.ParseSprite(source.ReadEntry(location), this.file.IsLittleEndian);
-            if (sprite.Texture.FileId != 0 || !this.objects.TryGetValue(sprite.Texture.PathId, out var texture)
-                || texture.ClassId != 28)
-                return null;
-
-            return source.RenderPrefabSprite(location, this.GetLocation(texture));
         }
 
         public void Populate(Wz_Node target, ClassicWzSource source)

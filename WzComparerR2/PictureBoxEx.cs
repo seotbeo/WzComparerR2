@@ -72,7 +72,7 @@ namespace WzComparerR2
 
             //添加到动画控件
             Texture2D texture;
-            if (png is UnityLib.Classic.UnityCanvas)
+            if (png is UnityLib.Wzjs.UnityCanvas)
             {
                 using (var bitmap = png.ExtractPng(page))
                     texture = bitmap.ToTexture(this.GraphicsDevice);
@@ -435,6 +435,12 @@ namespace WzComparerR2
 
         public bool SaveAsPng(AnimationItem aniItem, string fileName, ImageHandlerConfig config, bool showOptions)
         {
+            if (aniItem is FrameAnimator animator && animator.Data.Frames.Count == 1
+                && animator.Data.Frames[0].Png is UnityLib.Wzjs.UnityCanvas canvas && canvas.IsPageEmpty(animator.Data.Frames[0].Page))
+            {
+                return false;
+            }
+
             using var rec = new AnimationRecoder(this.GraphicsDevice);
             rec.Items.Add(aniItem);
             rec.ResetAll();
@@ -954,6 +960,12 @@ namespace WzComparerR2
 
         protected override void OnItemDragSave(AnimationItemEventArgs e)
         {
+            if (e.Item is FrameAnimator animator && animator.Data.Frames.Count == 1
+                && animator.Data.Frames[0].Png is UnityLib.Wzjs.UnityCanvas canvas && canvas.IsPageEmpty(animator.Data.Frames[0].Page))
+            {
+                return;
+            }
+
             var fileName = Path.GetTempFileName();
 
             if ((e.Item as FrameAnimator)?.Data.Frames.Count == 1)

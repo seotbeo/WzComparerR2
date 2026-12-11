@@ -555,8 +555,8 @@ namespace WzComparerR2
                             comparer.OutputPng = chkOutputPng.Checked;
                             comparer.OutputAddedImg = chkOutputAddedImg.Checked;
                             comparer.OutputRemovedImg = chkOutputRemovedImg.Checked;
-                            comparer.Comparer.PngComparison = (WzPngComparison)cmbComparePng.SelectedItem;
-                            comparer.Comparer.ResolvePngLink = chkResolvePngLink.Checked;
+                            comparer.PngComparison = (WzPngComparison)cmbComparePng.SelectedItem;
+                            comparer.ResolvePngLink = chkResolvePngLink.Checked;
                             comparer.ColorTable = new List<System.Drawing.Color>()
                             {
                                 CustomCSSConfig.Default.BackgroundColor,

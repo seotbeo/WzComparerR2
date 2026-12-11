@@ -1,15 +1,17 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Collections.Generic;
 using WzComparerR2.WzLib;
+using WzComparerR2.UnityLib.Classic;
 
-namespace WzComparerR2.UnityLib.Classic
+namespace WzComparerR2.UnityLib.Wzjs
 {
-    public sealed class WzJs_Image : Wz_Image
+    public sealed class Wzjs_Image : Wz_Image
     {
-        private readonly WzJs_Structure structure;
+        private readonly Wzjs_Structure structure;
         private bool extracted;
         private Dictionary<SpriteKey, SpriteReference> sprites;
+        private Wz_Node[] assetNodes;
 
         private readonly struct SpriteKey : IEquatable<SpriteKey>
         {
@@ -50,19 +52,43 @@ namespace WzComparerR2.UnityLib.Classic
             public int Delay { get; }
         }
 
-        internal WzJs_Image(WzJs_Structure structure, WzJs_File file, Wz_Node owner, string key, int size)
+        internal Wzjs_Image(Wzjs_Structure structure, Wzjs_File file, Wz_Node owner, string key, int size)
             : base(owner.Text, size, 0, 0, 0, file)
         {
             this.structure = structure;
             this.OwnerNode = owner;
             this.CatalogKey = key;
             this.IgnoreChecksum = true;
+            this.structure.Source.RegisterImage(this);
         }
 
         internal UnityPrefab Prefab { get; set; }
         public bool IsPrefab => this.Prefab != null;
+        public bool IsAssetImage => this.assetNodes != null;
         public string CatalogKey { get; }
         public override bool IsExtracted => this.extracted;
+
+        internal static Wzjs_Image CreateAssetImage(Wzjs_Structure structure, Wzjs_File file, Wz_Node node, string key)
+        {
+            var image = new Wzjs_Image(structure, file, node, key, 0);
+            image.assetNodes = new List<Wz_Node>(node.Nodes).ToArray();
+            MarkAssetCanvases(node);
+            node.Nodes.Clear();
+            node.Value = image;
+            return image;
+        }
+
+        private static void MarkAssetCanvases(Wz_Node node)
+        {
+            if (node.Value is UnityCanvas canvas)
+            {
+                canvas.MarkAsAssetImage();
+            }
+            foreach (Wz_Node child in node.Nodes)
+            {
+                MarkAssetCanvases(child);
+            }
+        }
 
         internal void AddSprite(string relativePath, string catalogPath, Wz_Vector origin, int delay, string region)
         {
@@ -70,6 +96,31 @@ namespace WzComparerR2.UnityLib.Classic
                 this.sprites = new Dictionary<SpriteKey, SpriteReference>();
 
             this.sprites[new SpriteKey(relativePath, region)] = new SpriteReference(catalogPath, origin, delay);
+        }
+
+        public bool HasSameSpriteReferences(Wzjs_Image other)
+        {
+            if (other == null || (this.sprites?.Count ?? 0) != (other.sprites?.Count ?? 0))
+            {
+                return false;
+            }
+            if (this.sprites == null || this.sprites.Count == 0)
+            {
+                return true;
+            }
+            foreach (var sprite in this.sprites)
+            {
+                if (!other.sprites.TryGetValue(sprite.Key, out var reference)
+                    || !string.Equals(sprite.Value.Path, reference.Path, StringComparison.Ordinal)
+                    || sprite.Value.Delay != reference.Delay
+                    || (sprite.Value.Origin == null) != (reference.Origin == null)
+                    || (sprite.Value.Origin != null
+                        && (sprite.Value.Origin.X != reference.Origin.X || sprite.Value.Origin.Y != reference.Origin.Y)))
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private void AppendSprites()
@@ -133,7 +184,14 @@ namespace WzComparerR2.UnityLib.Classic
 
                 try
                 {
-                    if (this.Prefab != null)
+                    if (this.IsAssetImage)
+                    {
+                        foreach (Wz_Node node in this.assetNodes)
+                        {
+                            this.Node.Nodes.Add(node);
+                        }
+                    }
+                    else if (this.Prefab != null)
                     {
                         this.Prefab.Populate(this.Node, this.structure.Source);
                     }
@@ -152,13 +210,13 @@ namespace WzComparerR2.UnityLib.Classic
                     }
                     else
                     {
-                        ClassicWzBridge.AppendEntryContents(this.Node, this.structure.Source, this.CatalogKey);
+                        WzjsNodeBuilder.AppendEntryContents(this.Node, this.structure.Source, this.CatalogKey);
                     }
                     this.AppendSprites();
                     this.extracted = true;
                     return true;
                 }
-                catch (Exception ex) when (ex is Unity.UnityException || ex is Wzjs.WzjsException
+                catch (Exception ex) when (ex is Unity.UnityException || ex is WzjsException
                     || ex is ClassicAssetException || ex is IOException)
                 {
                     this.Node.Nodes.Clear();
@@ -216,6 +274,10 @@ namespace WzComparerR2.UnityLib.Classic
         {
             lock (this.structure.ReadLock)
             {
+                if (this.IsAssetImage)
+                {
+                    throw new NotSupportedException("에셋 이미지 그룹은 단일 데이터 스트림을 제공하지 않습니다.");
+                }
                 if (this.structure.SoundImages.ContainsKey(this.CatalogKey))
                     throw new NotSupportedException("Sound 이미지 그룹은 단일 데이터 스트림을 제공하지 않습니다.");
 

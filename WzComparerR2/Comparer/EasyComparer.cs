@@ -13,15 +13,14 @@ using WzComparerR2.CharaSimControl;
 using WzComparerR2.CharaSim;
 using System.Text.RegularExpressions;
 using WzComparerR2.Config;
+using WzComparerR2.UnityLib.Wzjs;
 
 namespace WzComparerR2.Comparer
 {
-    public class EasyComparer
+    public partial class EasyComparer
     {
-        public EasyComparer()
-        {
-            this.Comparer = new WzFileComparer();
-        }
+        private readonly WzFileComparer wzComparer = new WzFileComparer();
+        private readonly UnityFileComparer unityComparer = new UnityFileComparer { ResolvePngLink = false };
 
         private Wz_Node[] WzNewOld { get; set; } = new Wz_Node[2];
         private Wz_File[] WzFileNewOld { get; set; } = new Wz_File[2];
@@ -39,7 +38,24 @@ namespace WzComparerR2.Comparer
         private Dictionary<int, HashSet<string>> DiffMobTags { get; set; } = new Dictionary<int, HashSet<string>>();
         private Dictionary<string, HashSet<int>> ChangedActions { get; set; } = new Dictionary<string, HashSet<int>>();
 
-        public WzFileComparer Comparer { get; protected set; }
+        private WzFileComparer Comparer => this.isUnityClient ? this.unityComparer : this.wzComparer;
+
+        public WzPngComparison PngComparison
+        {
+            get => this.wzComparer.PngComparison;
+            set
+            {
+                this.wzComparer.PngComparison = value;
+                this.unityComparer.PngComparison = value;
+            }
+        }
+
+        public bool ResolvePngLink
+        {
+            get => this.wzComparer.ResolvePngLink;
+            set => this.wzComparer.ResolvePngLink = value;
+        }
+
         private string stateInfo;
         private string stateDetail;
         public bool OutputPng { get; set; }
@@ -56,7 +72,7 @@ namespace WzComparerR2.Comparer
         public bool OutputSkillTooltip { get; set; }
         public bool OutputWorldArchives { get; set; }
         public bool HashPngFileName { get; set; }
-        public Dictionary<string, bool> SelectedNodes { get; set; }
+        public Dictionary<string, bool> SelectedNodes { get; set; } = new();
 
         public bool OutputTooltips
         {
@@ -112,16 +128,64 @@ namespace WzComparerR2.Comparer
                 this.PatchingStateChanged(this, e);
         }
 
+        private bool isUnityClient;
+
         public void EasyCompareWzFiles(Wz_File fileNew, Wz_File fileOld, string outputDir, StreamWriter index = null)
         {
-            StateInfo = "Wz 비교중...";
+            if (fileNew == null)
+            {
+                throw new ArgumentNullException(nameof(fileNew));
+            }
+            if (fileOld == null)
+            {
+                throw new ArgumentNullException(nameof(fileOld));
+            }
+
+            bool unity = fileNew is Wzjs_File;
+            if (unity != (fileOld is Wzjs_File))
+            {
+                throw new NotSupportedException("WZ/Unity cross comparison is not supported.");
+            }
+
+            this.isUnityClient = unity;
+
+            try
+            {
+                this.EasyCompareWzFilesCore(fileNew, fileOld, outputDir, index);
+            }
+            finally
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    this.WzNewOld[i] = null;
+                    this.WzFileNewOld[i] = null;
+                    this.StringLinkerNewOld[i] = null;
+                    this.unityTooltipStringRegexes[i] = null;
+                    this.unityTooltipRegexLanguages[i] = null;
+                }
+                if (this.OutputTooltips)
+                {
+                    CharaSimLoader.ClearAll();
+                }
+                this.isUnityClient = false;
+            }
+        }
+
+        private WzFileComparer GetFileComparer(bool ignoreWzFile)
+        {
+            this.Comparer.IgnoreWzFile = ignoreWzFile;
+            return this.Comparer;
+        }
+
+        private void EasyCompareWzFilesCore(Wz_File fileNew, Wz_File fileOld, string outputDir, StreamWriter index = null)
+        {
+            StateInfo = this.isUnityClient ? "Unity 비교중..." : "Wz 비교중...";
 
             if ((fileNew.Type == Wz_Type.Base || fileOld.Type == Wz_Type.Base) && index == null) //至少有一个base 拆分对比
             {
                 var virtualNodeNew = RebuildWzFile(fileNew);
                 var virtualNodeOld = RebuildWzFile(fileOld);
-                WzFileComparer comparer = new WzFileComparer();
-                comparer.IgnoreWzFile = true;
+                WzFileComparer comparer = GetFileComparer(ignoreWzFile: true);
 
                 if (SelectedNodes.TryGetValue("String", out bool s) && !s)
                 {
@@ -129,20 +193,47 @@ namespace WzComparerR2.Comparer
                 }
                 if (OutputTooltips)
                 {
-                    this.WzNewOld[0] = fileNew.Node;
-                    this.WzNewOld[1] = fileOld.Node;
-
-                    this.WzFileNewOld[0] = fileNew.Node.GetNodeWzFile();
-                    this.WzFileNewOld[1] = fileOld.Node.GetNodeWzFile();
-
-                    for (var i = 0; i < 2; i++)
+                    StateInfo = "StringLinker 생성 중";
+                    if (this.isUnityClient)
                     {
+                        Wz_Node GetUnityRoot(Wz_File file)
+                        {
+                            Wz_Node root = file.Node;
+                            while (root.ParentNode != null)
+                            {
+                                root = root.ParentNode;
+                            }
+                            return root;
+                        }
+
+                        this.WzNewOld[0] = GetUnityRoot(fileNew);
+                        this.WzNewOld[1] = GetUnityRoot(fileOld);
+                        this.WzFileNewOld[0] = fileNew;
+                        this.WzFileNewOld[1] = fileOld;
+                    }
+                    else
+                    {
+                        this.WzNewOld[0] = fileNew.Node;
+                        this.WzNewOld[1] = fileOld.Node;
+                        this.WzFileNewOld[0] = fileNew.Node.GetNodeWzFile();
+                        this.WzFileNewOld[1] = fileOld.Node.GetNodeWzFile();
+                    }
+
+                    for (int i = 0; i < 2; i++)
+                    {
+                        Wz_Node root = this.WzNewOld[i];
+                        Wz_File stringFile = root?.FindNodeByPath("String").GetNodeWzFile();
+                        string language = this.isUnityClient ? this.GetUnityTooltipLanguage(stringFile) : null;
                         this.StringLinkerNewOld[i] = new StringLinker();
-                        this.StringLinkerNewOld[i].Load(WzNewOld[i]?.FindNodeByPath("String").GetNodeWzFile(),
-                            WzNewOld[i]?.FindNodeByPath("Item").GetNodeWzFile(),
-                            WzNewOld[i]?.FindNodeByPath("Etc").GetNodeWzFile(),
-                            WzNewOld[i]?.FindNodeByPath("Quest").GetNodeWzFile(),
-                            WzNewOld[i]?.FindNodeByPath("Reactor").GetNodeWzFile());
+                        this.StringLinkerNewOld[i].Load(stringFile,
+                            root?.FindNodeByPath("Item").GetNodeWzFile(),
+                            root?.FindNodeByPath("Etc").GetNodeWzFile(),
+                            root?.FindNodeByPath("Quest").GetNodeWzFile(),
+                            root?.FindNodeByPath("Reactor").GetNodeWzFile(), language);
+                        if (this.isUnityClient)
+                        {
+                            this.InitializeUnityTooltipRegexes(i, language);
+                        }
                     }
 
                     this.OutputWorldArchives = CharaSimConfig.Default.Misc.EnableWorldArchive;
@@ -184,7 +275,7 @@ namespace WzComparerR2.Comparer
                     sw.WriteLine("<html>");
                     sw.WriteLine("<head>");
                     sw.WriteLine("<meta http-equiv=\"content-type\" content=\"text/html;charset=utf-8\">");
-                    sw.WriteLine("<title>Index {0}←{1}</title>", fileNew.Header.WzVersion, fileOld.Header.WzVersion);
+                    sw.WriteLine("<title>Index {0}←{1}</title>", GetCompareVersion(fileNew, merged: false), GetCompareVersion(fileOld, merged: false));
                     sw.WriteLine("<link type=\"text/css\" rel=\"stylesheet\" href=\"style.css\" />");
                     sw.WriteLine("</head>");
                     sw.WriteLine("<body>");
@@ -195,6 +286,8 @@ namespace WzComparerR2.Comparer
                     foreach (var wzType in wzTypeList)
                     {
                         if (SelectedNodes.TryGetValue(wzType.ToString(), out bool select) && !select) continue;
+                        StateInfo = wzType + " 비교 중...";
+                        StateDetail = string.Empty;
                         var vNodeNew = dictNew[wzType];
                         var vNodeOld = dictOld[wzType];
                         var cmp = comparer.Compare(vNodeNew, vNodeOld);
@@ -229,8 +322,7 @@ namespace WzComparerR2.Comparer
             }
             else //执行传统对比
             {
-                WzFileComparer comparer = new WzFileComparer();
-                comparer.IgnoreWzFile = false;
+                WzFileComparer comparer = GetFileComparer(ignoreWzFile: false);
                 var cmp = comparer.Compare(fileNew.Node, fileOld.Node);
                 CreateStyleSheet(outputDir);
                 OutputFile(fileNew, fileOld, fileNew.Type, cmp.ToList(), outputDir, index);
@@ -243,8 +335,7 @@ namespace WzComparerR2.Comparer
         {
             var virtualNodeNew = RebuildWzStructure(structureNew);
             var virtualNodeOld = RebuildWzStructure(structureOld);
-            WzFileComparer comparer = new WzFileComparer();
-            comparer.IgnoreWzFile = true;
+            WzFileComparer comparer = GetFileComparer(ignoreWzFile: true);
 
             var dictNew = SplitVirtualNode(virtualNodeNew);
             var dictOld = SplitVirtualNode(virtualNodeOld);
@@ -273,8 +364,7 @@ namespace WzComparerR2.Comparer
         public void EasyCompareWzStructuresToWzFiles(Wz_File fileNew, Wz_Structure structureOld, string outputDir, StreamWriter index)
         {
             var virtualNodeOld = RebuildWzStructure(structureOld);
-            WzFileComparer comparer = new WzFileComparer();
-            comparer.IgnoreWzFile = true;
+            WzFileComparer comparer = GetFileComparer(ignoreWzFile: true);
 
             var dictOld = SplitVirtualNode(virtualNodeOld);
 
@@ -376,6 +466,28 @@ namespace WzComparerR2.Comparer
             return dict;
         }
 
+        private static string GetCompareVersion(Wz_File file) => GetCompareVersion(file, merged: true);
+        private static string GetCompareVersion(Wz_File file, bool merged)
+        {
+            if (file is Wzjs_File unity)
+            {
+                return WebUtility.HtmlEncode(unity.Version ?? string.Empty);
+            }
+            return merged ? file.GetMergedVersion().ToString() : file.Header.WzVersion.ToString();
+        }
+
+        private static string GetCompareFileName(Wz_File file)
+        {
+            if (file is Wzjs_File)
+            {
+                string name = file.Node.Text;
+                return WebUtility.HtmlEncode(name.EndsWith(".wz", StringComparison.OrdinalIgnoreCase) ? name : name + ".wz");
+            }
+            return file.Header.FileName;
+        }
+
+        private static string GetCompareFileSize(Wz_File file) => file is Wzjs_File ? "-" : file.Header.FileSize.ToString("N0");
+
         private IEnumerable<string> GetFileInfo(Wz_File wzf, Func<Wz_File, string> extractor)
         {
             IEnumerable<string> result = new[] { extractor.Invoke(wzf) }
@@ -423,7 +535,7 @@ namespace WzComparerR2.Comparer
                 sw.WriteLine("<html>");
                 sw.WriteLine("<head>");
                 sw.WriteLine("<meta http-equiv=\"content-type\" content=\"text/html;charset=utf-8\">");
-                sw.WriteLine("<title>{0} {1}←{2}</title>", type, fileNew[0].GetMergedVersion(), fileOld[0].GetMergedVersion());
+                sw.WriteLine("<title>{0} {1}←{2}</title>", type, GetCompareVersion(fileNew[0]), GetCompareVersion(fileOld[0]));
                 sw.WriteLine("<link type=\"text/css\" rel=\"stylesheet\" href=\"style.css\" />");
                 sw.WriteLine("</head>");
                 sw.WriteLine("<body>");
@@ -432,14 +544,14 @@ namespace WzComparerR2.Comparer
                 sw.WriteLine("<table>");
                 sw.WriteLine("<tr><th>&nbsp;</th><th>파일명</th><th>용량</th><th>버전</th></tr>");
                 sw.WriteLine("<tr><td>신버전</td><td>{0}</td><td>{1}</td><td>{2}</td></tr>",
-                    string.Join("<br/>", fileNew.SelectMany(wzf => GetFileInfo(wzf, ewzf => ewzf.Header.FileName))),
-                    string.Join("<br/>", fileNew.SelectMany(wzf => GetFileInfo(wzf, ewzf => ewzf.Header.FileSize.ToString("N0")))),
-                    string.Join("<br/>", fileNew.Select(wzf => wzf.GetMergedVersion()))
+                    string.Join("<br/>", fileNew.SelectMany(wzf => GetFileInfo(wzf, GetCompareFileName))),
+                    string.Join("<br/>", fileNew.SelectMany(wzf => GetFileInfo(wzf, GetCompareFileSize))),
+                    string.Join("<br/>", fileNew.Select(GetCompareVersion))
                     );
                 sw.WriteLine("<tr><td>구버전</td><td>{0}</td><td>{1}</td><td>{2}</td></tr>",
-                    string.Join("<br/>", fileOld.SelectMany(wzf => GetFileInfo(wzf, ewzf => ewzf.Header.FileName))),
-                    string.Join("<br/>", fileOld.SelectMany(wzf => GetFileInfo(wzf, ewzf => ewzf.Header.FileSize.ToString("N0")))),
-                    string.Join("<br/>", fileOld.Select(wzf => wzf.GetMergedVersion()))
+                    string.Join("<br/>", fileOld.SelectMany(wzf => GetFileInfo(wzf, GetCompareFileName))),
+                    string.Join("<br/>", fileOld.SelectMany(wzf => GetFileInfo(wzf, GetCompareFileSize))),
+                    string.Join("<br/>", fileOld.Select(GetCompareVersion))
                     );
                 sw.WriteLine("<tr><td>현재시각</td><td colspan='3'>{0:yyyy-MM-dd HH:mm:ss.fff}</td></tr>", DateTime.Now);
                 sw.WriteLine("<tr><td>옵션</td><td colspan='3'>{0}</td></tr>", string.Join("<br/>", new[] {
@@ -576,8 +688,8 @@ namespace WzComparerR2.Comparer
                 {
                     index.WriteLine("<tr><td><a href=\"{0}.html\">{0}.wz</a></td><td>{1}</td><td>{2}</td><td><a href=\"{0}.html#m_0\">{3}</a></td><td><a href=\"{0}.html#m_1\">{4}</a></td><td><a href=\"{0}.html#m_2\">{5}</a></td></tr>",
                         type.ToString(),
-                        string.Join("<br/>", fileNew.SelectMany(wzf => GetFileInfo(wzf, ewzf => ewzf.Header.FileSize.ToString("N0")))),
-                        string.Join("<br/>", fileOld.SelectMany(wzf => GetFileInfo(wzf, ewzf => ewzf.Header.FileSize.ToString("N0")))),
+                        string.Join("<br/>", fileNew.SelectMany(wzf => GetFileInfo(wzf, GetCompareFileSize))),
+                        string.Join("<br/>", fileOld.SelectMany(wzf => GetFileInfo(wzf, GetCompareFileSize))),
                         count[3],
                         count[4],
                         count[5]
@@ -603,93 +715,98 @@ namespace WzComparerR2.Comparer
 
             if (type.ToString() == "String")
             {
-                if (OutputSkillTooltip && OutputSkillTooltipIDs != null)
-                {
-                    string tooltipPath = Path.Combine(outputDir, "스킬 툴팁");
-                    if (!Directory.Exists(tooltipPath))
-                    {
-                        Directory.CreateDirectory(tooltipPath);
-                    }
-                    SaveSkillTooltip(tooltipPath);
-                    HandleSaveTooltipException("스킬");
-                }
-                if (OutputItemTooltip && OutputItemTooltipIDs != null)
-                {
-                    string tooltipPath = Path.Combine(outputDir, "아이템 툴팁");
-                    if (!Directory.Exists(tooltipPath))
-                    {
-                        Directory.CreateDirectory(tooltipPath);
-                    }
-                    SaveItemTooltip(tooltipPath);
-                    HandleSaveTooltipException("아이템");
-                }
-                if (OutputGearTooltip && OutputGearTooltipIDs != null)
-                {
-                    string tooltipPath = Path.Combine(outputDir, "장비 툴팁");
-                    if (!Directory.Exists(tooltipPath))
-                    {
-                        Directory.CreateDirectory(tooltipPath);
-                    }
-                    SaveGearTooltip(tooltipPath);
-                    HandleSaveTooltipException("장비");
-                }
-                if (OutputMapTooltip && OutputMapTooltipIDs != null)
-                {
-                    string tooltipPath = Path.Combine(outputDir, "맵 툴팁");
-                    if (!Directory.Exists(tooltipPath))
-                    {
-                        Directory.CreateDirectory(tooltipPath);
-                    }
-                    SaveMapTooltip(tooltipPath);
-                    HandleSaveTooltipException("맵");
-                }
-                if (OutputMobTooltip && OutputMobTooltipIDs != null)
-                {
-                    string tooltipPath = Path.Combine(outputDir, "몬스터 툴팁");
-                    if (!Directory.Exists(tooltipPath))
-                    {
-                        Directory.CreateDirectory(tooltipPath);
-                    }
-                    SaveMobTooltip(tooltipPath);
-                    HandleSaveTooltipException("몬스터");
-                }
-                if (OutputNpcTooltip && OutputNpcTooltipIDs != null)
-                {
-                    string tooltipPath = Path.Combine(outputDir, "NPC 툴팁");
-                    if (!Directory.Exists(tooltipPath))
-                    {
-                        Directory.CreateDirectory(tooltipPath);
-                    }
-                    SaveNpcTooltip(tooltipPath);
-                    HandleSaveTooltipException("NPC");
-                }
-                if (OutputQuestTooltip && OutputQuestTooltipIDs != null)
-                {
-                    string tooltipPath = Path.Combine(outputDir, "퀘스트 툴팁");
-                    if (!Directory.Exists(tooltipPath))
-                    {
-                        Directory.CreateDirectory(tooltipPath);
-                    }
-                    SaveQuestTooltip(tooltipPath);
-                    HandleSaveTooltipException("퀘스트");
-                }
-                if (OutputAchvTooltip && OutputAchvTooltipIDs != null)
-                {
-                    string tooltipPath = Path.Combine(outputDir, "업적 툴팁");
-                    if (!Directory.Exists(tooltipPath))
-                    {
-                        Directory.CreateDirectory(tooltipPath);
-                    }
-                    SaveAchvTooltip(tooltipPath);
-                    HandleSaveTooltipException("업적");
-                }
+                this.SaveTooltips(outputDir);
+            }
+        }
 
-                for (var i = 0; i < 2; i++)
+        private void SaveTooltips(string outputDir)
+        {
+            if (OutputSkillTooltip && OutputSkillTooltipIDs != null && (!this.isUnityClient || OutputSkillTooltipIDs.Count > 0 || ChangedActions.Count > 0))
+            {
+                string tooltipPath = Path.Combine(outputDir, "스킬 툴팁");
+                if (!Directory.Exists(tooltipPath))
                 {
-                    this.WzNewOld[i] = null;
-                    this.WzFileNewOld[i] = null;
-                    this.StringLinkerNewOld[i] = null;
+                    Directory.CreateDirectory(tooltipPath);
                 }
+                SaveSkillTooltip(tooltipPath);
+                HandleSaveTooltipException("스킬");
+            }
+            if (OutputItemTooltip && OutputItemTooltipIDs != null && (!this.isUnityClient || OutputItemTooltipIDs.Count > 0))
+            {
+                string tooltipPath = Path.Combine(outputDir, "아이템 툴팁");
+                if (!Directory.Exists(tooltipPath))
+                {
+                    Directory.CreateDirectory(tooltipPath);
+                }
+                SaveItemTooltip(tooltipPath);
+                HandleSaveTooltipException("아이템");
+            }
+            if (OutputGearTooltip && OutputGearTooltipIDs != null && (!this.isUnityClient || OutputGearTooltipIDs.Count > 0))
+            {
+                string tooltipPath = Path.Combine(outputDir, "장비 툴팁");
+                if (!Directory.Exists(tooltipPath))
+                {
+                    Directory.CreateDirectory(tooltipPath);
+                }
+                SaveGearTooltip(tooltipPath);
+                HandleSaveTooltipException("장비");
+            }
+            if (OutputMapTooltip && OutputMapTooltipIDs != null && (!this.isUnityClient || OutputMapTooltipIDs.Count > 0))
+            {
+                string tooltipPath = Path.Combine(outputDir, "맵 툴팁");
+                if (!Directory.Exists(tooltipPath))
+                {
+                    Directory.CreateDirectory(tooltipPath);
+                }
+                SaveMapTooltip(tooltipPath);
+                HandleSaveTooltipException("맵");
+            }
+            if (OutputMobTooltip && OutputMobTooltipIDs != null && (!this.isUnityClient || OutputMobTooltipIDs.Count > 0))
+            {
+                string tooltipPath = Path.Combine(outputDir, "몬스터 툴팁");
+                if (!Directory.Exists(tooltipPath))
+                {
+                    Directory.CreateDirectory(tooltipPath);
+                }
+                SaveMobTooltip(tooltipPath);
+                HandleSaveTooltipException("몬스터");
+            }
+            if (OutputNpcTooltip && OutputNpcTooltipIDs != null && (!this.isUnityClient || OutputNpcTooltipIDs.Count > 0))
+            {
+                string tooltipPath = Path.Combine(outputDir, "NPC 툴팁");
+                if (!Directory.Exists(tooltipPath))
+                {
+                    Directory.CreateDirectory(tooltipPath);
+                }
+                SaveNpcTooltip(tooltipPath);
+                HandleSaveTooltipException("NPC");
+            }
+            if (OutputQuestTooltip && OutputQuestTooltipIDs != null && (!this.isUnityClient || OutputQuestTooltipIDs.Count > 0))
+            {
+                string tooltipPath = Path.Combine(outputDir, "퀘스트 툴팁");
+                if (!Directory.Exists(tooltipPath))
+                {
+                    Directory.CreateDirectory(tooltipPath);
+                }
+                SaveQuestTooltip(tooltipPath);
+                HandleSaveTooltipException("퀘스트");
+            }
+            if (OutputAchvTooltip && OutputAchvTooltipIDs != null && (!this.isUnityClient || OutputAchvTooltipIDs.Count > 0))
+            {
+                string tooltipPath = Path.Combine(outputDir, "업적 툴팁");
+                if (!Directory.Exists(tooltipPath))
+                {
+                    Directory.CreateDirectory(tooltipPath);
+                }
+                SaveAchvTooltip(tooltipPath);
+                HandleSaveTooltipException("업적");
+            }
+
+            for (var i = 0; i < 2; i++)
+            {
+                this.WzNewOld[i] = null;
+                this.WzFileNewOld[i] = null;
+                this.StringLinkerNewOld[i] = null;
             }
         }
 
@@ -1387,7 +1504,7 @@ namespace WzComparerR2.Comparer
         {
             if (node == null) return;
 
-            Match match = Regex.Match(node.FullPathToFile, @"^Character\\00002000.img\\([^\\]+)\\\d+\\delay");
+            Match match = ActionDelayRegex.Match(node.FullPathToFile);
             if (match.Success)
             {
                 string action = match.Groups[1].ToString();
@@ -1403,16 +1520,16 @@ namespace WzComparerR2.Comparer
         }
 
         // 노드에서 스킬 ID 얻기
-        private void GetSkillID(Wz_Node node, bool change)
+        private void GetSkillID(Wz_Node node, bool change, bool isUnityClient = false, int sourceIndex = 0)
         {
             if (node == null) return;
 
-            Match match = Regex.Match(node.FullPathToFile, @"^String\\Skill.img\\(\d+).*"); // 스트링 확인
+            Match match = GetTooltipStringRegexes(isUnityClient, sourceIndex).Skill.Match(node.FullPathToFile); // 스트링 확인
             string tag = null;
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Skill\d*\\\d+.img\\skill\\(\d+)\\common\\attackInfo\\(\d+)\\(.+)"); // attackInfo 확인
+                match = SkillAttackInfoRegex.Match(node.FullPathToFile); // attackInfo 확인
                 if (match.Success)
                 {
                     tag = $"attackInfo/{match.Groups[2]}/{match.Groups[3]}";
@@ -1421,10 +1538,10 @@ namespace WzComparerR2.Comparer
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Skill\d*\\\d+.img\\skill\\(\d+)\\(common|masterLevel|combatOrders|action|isPetAutoBuff|isSequenceOn|BGM|blockInBossFieldset).*"); // 변경점 중 스킬 툴팁 출력할 것들
+                match = SkillCommonRegex.Match(node.FullPathToFile); // 변경점 중 스킬 툴팁 출력할 것들
                 if (!match.Success)
                 {
-                    match = Regex.Match(node.FullPathToFile, @"^Skill\d*\\\d+.img\\skill\\(\d+)\\level\\\d+\\.*");
+                    match = SkillLevelRegex.Match(node.FullPathToFile);
                 }
                 tag = node.Text;
             }
@@ -1432,13 +1549,13 @@ namespace WzComparerR2.Comparer
 
             if (change && !match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Skill\\_Canvas\\\d+.img\\skill\\(\d+)\\(icon)$"); // 스킬 아이콘 변경 체크
+                match = SkillIconRegex.Match(node.FullPathToFile); // 스킬 아이콘 변경 체크
                 tag = null;
             }
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Skill\d*\\\d+.img\\skill\\(\d+)$"); // 추가/삭제 확인
+                match = SkillEntryRegex.Match(node.FullPathToFile); // 추가/삭제 확인
                 tag = null;
             }
 
@@ -1472,27 +1589,28 @@ namespace WzComparerR2.Comparer
         }
 
         // 노드에서 아이템 ID 얻기
-        private void GetItemID(Wz_Node node, bool change)
+        private void GetItemID(Wz_Node node, bool change, bool isUnityClient = false, int sourceIndex = 0)
         {
             if (node == null) return;
 
-            Match match = Regex.Match(node.FullPathToFile, @"^String\\(?:Cash|Consume|Etc|Ins|Pet).img\\(?:.+?\\)?(\d+).*"); // 스트링 확인
+            Match match = GetTooltipStringRegexes(isUnityClient, sourceIndex).Item.Match(node.FullPathToFile); // 스트링 확인
+            bool isUnityItemString = isUnityClient && match.Groups["unityItem"].Success;
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Item\\(?:Cash|Consume|Etc|Install)\\\d+.img\\(\d+)$"); // 추가/삭제 확인
+                match = ItemEntryRegex.Match(node.FullPathToFile); // 추가/삭제 확인
                 if (!match.Success)
                 {
-                    match = Regex.Match(node.FullPathToFile, @"^Item\\(?:Pet)\\(\d+).img$");
+                    match = PetEntryRegex.Match(node.FullPathToFile);
                 }
             }
 
             if (change && !match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Item\\(?:Cash|Consume|Etc|Install)\\_Canvas\\\d+.img\\(\d+)\\info\\(icon)$"); // 아이콘 변경 체크
+                match = ItemIconRegex.Match(node.FullPathToFile); // 아이콘 변경 체크
                 if (!match.Success)
                 {
-                    match = Regex.Match(node.FullPathToFile, @"^Item\\(?:Pet)\\_Canvas\\(\d+).img\\info\\(icon)$");
+                    match = PetIconRegex.Match(node.FullPathToFile);
                 }
             }
 
@@ -1500,7 +1618,8 @@ namespace WzComparerR2.Comparer
             {
                 string itemID = match.Groups[1].ToString();
 
-                if (itemID != null && int.TryParse(itemID, out var id))
+                if (itemID != null && int.TryParse(itemID, out var id)
+                    && (!isUnityItemString || id >= 2000000))
                 {
                     if (!OutputItemTooltipIDs.Contains(id))
                     {
@@ -1511,27 +1630,29 @@ namespace WzComparerR2.Comparer
         }
 
         // 노드에서 장비 ID 얻기
-        private void GetGearID(Wz_Node node, bool change)
+        private void GetGearID(Wz_Node node, bool change, bool isUnityClient = false, int sourceIndex = 0)
         {
             if (node == null) return;
 
-            Match match = Regex.Match(node.FullPathToFile, @"^String\\Eqp.img\\Eqp\\(?:.+?\\)?(\d+).*"); // 스트링 확인
+            Match match = GetTooltipStringRegexes(isUnityClient, sourceIndex).Gear.Match(node.FullPathToFile); // 스트링 확인
+            bool isUnityItemString = isUnityClient && match.Groups["unityItem"].Success;
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Character\\.+?\\(\d+).img$"); // 추가/삭제 확인
+                match = GearEntryRegex.Match(node.FullPathToFile); // 추가/삭제 확인
             }
 
             if (change && !match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Character\\.+?\\_Canvas\\(\d+).img\\info\\(icon)$"); // 아이콘 변경 체크
+                match = GearIconRegex.Match(node.FullPathToFile); // 아이콘 변경 체크
             }
 
             if (match.Success)
             {
                 string gearID = match.Groups[1].ToString();
 
-                if (gearID != null && int.TryParse(gearID, out var id))
+                if (gearID != null && int.TryParse(gearID, out var id)
+                    && (!isUnityItemString || id < 2000000))
                 {
                     if (!OutputGearTooltipIDs.Contains(id))
                     {
@@ -1542,30 +1663,30 @@ namespace WzComparerR2.Comparer
         }
 
         // 노드에서 맵 ID 얻기
-        private void GetMapID(Wz_Node node, bool change)
+        private void GetMapID(Wz_Node node, bool change, bool isUnityClient = false, int sourceIndex = 0)
         {
             if (node == null) return;
 
-            Match match = Regex.Match(node.FullPathToFile, @"^String\\Map.img\\.+?\\(\d+)\\(streetName|mapName).*"); // 스트링 확인
+            Match match = GetTooltipStringRegexes(isUnityClient, sourceIndex).Map.Match(node.FullPathToFile); // 스트링 확인
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Map\\Map\\Map\d\\(\d+).img\\info\\(barrier|barrierArc|barrierAut).*"); // 변경점 중 툴팁 출력할 것들
+                match = MapInfoRegex.Match(node.FullPathToFile); // 변경점 중 툴팁 출력할 것들
             }
 
             if (change && !match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Map\\Map\\Map\d\\_Canvas\\(\d+).img\\miniMap\\(canvas)$"); // 아이콘 변경 체크
+                match = MapIconRegex.Match(node.FullPathToFile); // 아이콘 변경 체크
             }
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Map\\Map\\Map\d\\(\d+).img$"); // 추가/삭제 확인
+                match = MapEntryRegex.Match(node.FullPathToFile); // 추가/삭제 확인
             }
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Etc\\MapObjectInfo.img\\(\d+)\\.*"); // 위치 확인
+                match = MapLocationRegex.Match(node.FullPathToFile); // 위치 확인
             }
 
             if (match.Success)
@@ -1583,28 +1704,28 @@ namespace WzComparerR2.Comparer
         }
 
         // 노드에서 몬스터 ID 얻기
-        private void GetMobID(Wz_Node node, bool change)
+        private void GetMobID(Wz_Node node, bool change, bool isUnityClient = false, int sourceIndex = 0)
         {
             if (node == null) return;
 
-            Match match = Regex.Match(node.FullPathToFile, @"^String\\Mob.img\\(\d+)\\(name).*"); // 스트링 확인
+            Match match = GetTooltipStringRegexes(isUnityClient, sourceIndex).Mob.Match(node.FullPathToFile); // 스트링 확인
             string tag = null;
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Mob\\(\d+).img\\info\\([^\\]+)$"); // 변경점 중 툴팁 출력할 것들
+                match = MobInfoRegex.Match(node.FullPathToFile); // 변경점 중 툴팁 출력할 것들
                 tag = node.Text;
             }
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Mob\\(\d+).img$"); // 추가/삭제 확인
+                match = MobEntryRegex.Match(node.FullPathToFile); // 추가/삭제 확인
                 tag = null;
             }
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Etc\\MobLocation.img\\(\d+)\\.*"); // 위치 확인
+                match = MobLocationRegex.Match(node.FullPathToFile); // 위치 확인
                 tag = null;
             }
 
@@ -1629,7 +1750,7 @@ namespace WzComparerR2.Comparer
 
             if (!match.Success && this.OutputWorldArchives)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Etc\\worldArchive.img\\collectionInfo\\\d+\\\d+\\mob\\\d+\\desc$"); // 월드 아카이브 확인
+                match = MobWorldArchiveRegex.Match(node.FullPathToFile); // 월드 아카이브 확인
                 if (match.Success)
                 {
                     IEnumerable<int> ids = (node.ParentNode?.FindNodeByPath("id")?.Nodes ?? new Wz_Node.WzNodeCollection(null)).Select(node => node.GetValueEx<int>(0)).Distinct();
@@ -1646,20 +1767,20 @@ namespace WzComparerR2.Comparer
         }
 
         // 노드에서 NPC ID 얻기
-        private void GetNpcID(Wz_Node node, bool change)
+        private void GetNpcID(Wz_Node node, bool change, bool isUnityClient = false, int sourceIndex = 0)
         {
             if (node == null) return;
 
-            Match match = Regex.Match(node.FullPathToFile, @"^String\\Npc.img\\(\d+)\\(name).*"); // 스트링 확인
+            Match match = GetTooltipStringRegexes(isUnityClient, sourceIndex).Npc.Match(node.FullPathToFile); // 스트링 확인
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Npc\\(\d+).img$"); // 추가/삭제 확인
+                match = NpcEntryRegex.Match(node.FullPathToFile); // 추가/삭제 확인
             }
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Etc\\NpcLocation.img\\(\d+)\\.*[^\\]$"); // 위치 확인
+                match = NpcLocationRegex.Match(node.FullPathToFile); // 위치 확인
             }
 
             if (match.Success)
@@ -1677,7 +1798,7 @@ namespace WzComparerR2.Comparer
 
             if (!match.Success && this.OutputWorldArchives)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Etc\\worldArchive.img\\collectionInfo\\\d+\\\d+\\npc\\\d+\\desc$"); // 월드 아카이브 확인
+                match = NpcWorldArchiveRegex.Match(node.FullPathToFile); // 월드 아카이브 확인
                 if (match.Success)
                 {
                     IEnumerable<int> ids = (node.ParentNode?.FindNodeByPath("id")?.Nodes ?? new Wz_Node.WzNodeCollection(null)).Select(node => node.GetValueEx<int>(0)).Distinct();
@@ -1693,15 +1814,15 @@ namespace WzComparerR2.Comparer
         }
 
         // 노드에서 퀘스트 ID 얻기
-        private void GetQuestID(Wz_Node node, bool change)
+        private void GetQuestID(Wz_Node node, bool change, bool isUnityClient = false)
         {
             if (node == null || change) return; // 변경은 확인하지 않음 // 추가,삭제만 확인
 
-            Match match = Regex.Match(node.FullPathToFile, @"^Quest\\QuestInfo.img\\(\d+)$");
+            Match match = QuestInfoEntryRegex.Match(node.FullPathToFile);
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Quest\\QuestData\\(\d+).img$");
+                match = QuestDataEntryRegex.Match(node.FullPathToFile);
             }
 
             if (match.Success)
@@ -1719,25 +1840,25 @@ namespace WzComparerR2.Comparer
         }
 
         // 노드에서 업적 ID 얻기
-        private void GetAchvID(Wz_Node node, bool change)
+        private void GetAchvID(Wz_Node node, bool change, bool isUnityClient = false)
         {
             if (node == null) return;
 
-            Match match = Regex.Match(node.FullPathToFile, @"^Etc\\Achievement\\AchievementData\\(\d+).img$");
+            Match match = AchievementEntryRegex.Match(node.FullPathToFile);
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Etc\\Achievement\\AchievementData\\(\d+).img\\info\\(name|desc|difficulty|score|mainCategory).*$");
+                match = AchievementInfoRegex.Match(node.FullPathToFile);
             }
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Etc\\Achievement\\AchievementData\\(\d+).img\\mission\\\d+\\(name).*$");
+                match = AchievementMissionRegex.Match(node.FullPathToFile);
             }
 
             if (!match.Success)
             {
-                match = Regex.Match(node.FullPathToFile, @"^Etc\\Achievement\\AchievementData\\(\d+).img\\reward\\0\\(desc).*$");
+                match = AchievementRewardRegex.Match(node.FullPathToFile);
             }
 
             if (match.Success)
@@ -1812,7 +1933,18 @@ namespace WzComparerR2.Comparer
             return false;
         }
 
-        private void CompareImg(Wz_Image imgNew, Wz_Image imgOld, string imgName, string anchorName, string menuAnchorName, string outputDir, StreamWriter sw)
+        private void CompareImg(Wz_Image imgNew, Wz_Image imgOld, string imgName, string anchorName, string menuAnchorName, string outputDir, StreamWriter writer)
+        {
+            if (this.isUnityClient)
+            {
+                this.OutputUnityImageAction(imgNew, imgOld, writer,
+                    output => this.CompareImgCore(imgNew, imgOld, imgName, anchorName, menuAnchorName, outputDir, output));
+                return;
+            }
+            this.CompareImgCore(imgNew, imgOld, imgName, anchorName, menuAnchorName, outputDir, writer);
+        }
+
+        private void CompareImgCore(Wz_Image imgNew, Wz_Image imgOld, string imgName, string anchorName, string menuAnchorName, string outputDir, StreamWriter sw)
         {
             StateDetail = "img 구조 분석중";
             if (!imgNew.TryExtract() || !imgOld.TryExtract())
@@ -1845,61 +1977,69 @@ namespace WzComparerR2.Comparer
                         fullPathToFile = diff.NodeOld.FullPathToFile;
                         break;
                 }
+                var pageDifferences = this.isUnityClient ? this.GetUnityCanvasPageDifferences(diff.NodeNew, diff.NodeOld) : null;
                 sb.AppendFormat("<tr class=\"r{0}\">", idx);
                 sb.AppendFormat("<td>{0}</td>", fullPath ?? " ");
-                sb.AppendFormat("<td>{0}</td>", OutputNodeValue(fullPathToFile, diff.NodeNew, 0, outputDir) ?? " ");
-                sb.AppendFormat("<td>{0}</td>", OutputNodeValue(fullPathToFile, diff.NodeOld, 1, outputDir) ?? " ");
+                sb.AppendFormat("<td>{0}</td>", OutputCompareNodeValue(fullPathToFile, diff.NodeNew, 0, outputDir, pageDifferences) ?? " ");
+                sb.AppendFormat("<td>{0}</td>", OutputCompareNodeValue(fullPathToFile, diff.NodeOld, 1, outputDir, pageDifferences) ?? " ");
                 sb.AppendLine("</tr>");
                 count[idx]++;
 
-                // 변경된 툴팁 출력
-                if (OutputSkillTooltip)
+                if (this.isUnityClient)
                 {
-                    if (imgName.StartsWith("Skill") || imgName.StartsWith("String"))
+                    this.CollectUnityTooltipIDs(fullPathToFile, diff.NodeNew, diff.NodeOld, idx == 0);
+                }
+                else
+                {
+                    // 변경된 툴팁 출력
+                    if (OutputSkillTooltip)
                     {
-                        GetSkillID(diff.NodeNew, idx == 0 ? true : false);
-                        GetSkillID(diff.NodeOld, idx == 0 ? true : false);
+                        if (imgName.StartsWith("Skill") || imgName.StartsWith("String"))
+                        {
+                            GetSkillID(diff.NodeNew, idx == 0 ? true : false);
+                            GetSkillID(diff.NodeOld, idx == 0 ? true : false);
+                        }
+                        if (imgName.StartsWith("Character\\00002000.img"))
+                        {
+                            GetActionChanges(diff.NodeNew, idx == 0 ? true : false);
+                            GetActionChanges(diff.NodeOld, idx == 0 ? true : false);
+                        }
                     }
-                    if (imgName.StartsWith("Character\\00002000.img"))
+                    if (OutputItemTooltip && (imgName.StartsWith("Item") || imgName.StartsWith("String")))
                     {
-                        GetActionChanges(diff.NodeNew, idx == 0 ? true : false);
-                        GetActionChanges(diff.NodeOld, idx == 0 ? true : false);
+                        GetItemID(diff.NodeNew, idx == 0 ? true : false);
+                        GetItemID(diff.NodeOld, idx == 0 ? true : false);
                     }
-                }
-                if (OutputItemTooltip && (imgName.StartsWith("Item") || imgName.StartsWith("String")))
-                {
-                    GetItemID(diff.NodeNew, idx == 0 ? true : false);
-                    GetItemID(diff.NodeOld, idx == 0 ? true : false);
-                }
-                if (OutputGearTooltip && (imgName.StartsWith("Character") || imgName.StartsWith("String")))
-                {
-                    GetGearID(diff.NodeNew, idx == 0 ? true : false);
-                    GetGearID(diff.NodeOld, idx == 0 ? true : false);
-                }
-                if (OutputMapTooltip && (imgName.StartsWith("Etc") || imgName.StartsWith("Map") || imgName.StartsWith("String")))
-                {
-                    GetMapID(diff.NodeNew, idx == 0 ? true : false);
-                    GetMapID(diff.NodeOld, idx == 0 ? true : false);
-                }
-                if (OutputMobTooltip && (imgName.StartsWith("Etc") || imgName.StartsWith("Mob") || imgName.StartsWith("String")))
-                {
-                    GetMobID(diff.NodeNew, idx == 0 ? true : false);
-                    GetMobID(diff.NodeOld, idx == 0 ? true : false);
-                }
-                if (OutputNpcTooltip && (imgName.StartsWith("Etc") || imgName.StartsWith("Npc") || imgName.StartsWith("String")))
-                {
-                    GetNpcID(diff.NodeNew, idx == 0 ? true : false);
-                    GetNpcID(diff.NodeOld, idx == 0 ? true : false);
-                }
-                if (OutputQuestTooltip && (imgName.Contains("QuestInfo") || imgName.Contains("QuestData")))
-                {
-                    GetQuestID(diff.NodeNew, idx == 0 ? true : false);
-                    GetQuestID(diff.NodeOld, idx == 0 ? true : false);
-                }
-                if (OutputAchvTooltip && (imgName.StartsWith("Etc") && imgName.Contains("Achievement") && !imgName.Contains("_Canvas")))
-                {
-                    GetAchvID(diff.NodeNew, idx == 0 ? true : false);
-                    GetAchvID(diff.NodeOld, idx == 0 ? true : false);
+                    if (OutputGearTooltip && (imgName.StartsWith("Character") || imgName.StartsWith("String")))
+                    {
+                        GetGearID(diff.NodeNew, idx == 0 ? true : false);
+                        GetGearID(diff.NodeOld, idx == 0 ? true : false);
+                    }
+                    if (OutputMapTooltip && (imgName.StartsWith("Etc") || imgName.StartsWith("Map") || imgName.StartsWith("String")))
+                    {
+                        GetMapID(diff.NodeNew, idx == 0 ? true : false);
+                        GetMapID(diff.NodeOld, idx == 0 ? true : false);
+                    }
+                    if (OutputMobTooltip && (imgName.StartsWith("Etc") || imgName.StartsWith("Mob") || imgName.StartsWith("String")))
+                    {
+                        GetMobID(diff.NodeNew, idx == 0 ? true : false);
+                        GetMobID(diff.NodeOld, idx == 0 ? true : false);
+                    }
+                    if (OutputNpcTooltip && (imgName.StartsWith("Etc") || imgName.StartsWith("Npc") || imgName.StartsWith("String")))
+                    {
+                        GetNpcID(diff.NodeNew, idx == 0 ? true : false);
+                        GetNpcID(diff.NodeOld, idx == 0 ? true : false);
+                    }
+                    if (OutputQuestTooltip && (imgName.Contains("QuestInfo") || imgName.Contains("QuestData")))
+                    {
+                        GetQuestID(diff.NodeNew, idx == 0 ? true : false);
+                        GetQuestID(diff.NodeOld, idx == 0 ? true : false);
+                    }
+                    if (OutputAchvTooltip && (imgName.StartsWith("Etc") && imgName.Contains("Achievement") && !imgName.Contains("_Canvas")))
+                    {
+                        GetAchvID(diff.NodeNew, idx == 0 ? true : false);
+                        GetAchvID(diff.NodeOld, idx == 0 ? true : false);
+                    }
                 }
             }
             StateDetail = "문서 출력중";
@@ -1910,12 +2050,26 @@ namespace WzComparerR2.Comparer
             sw.WriteLine(sb.ToString());
             sw.WriteLine("<tr><td colspan=\"3\"><a href=\"#{1}\">{0}</a></td></tr>", "돌아가기", menuAnchorName);
             sw.WriteLine("</table>");
-            imgNew.Unextract();
-            imgOld.Unextract();
+            if (!this.isUnityClient)
+            {
+                imgNew.Unextract();
+                imgOld.Unextract();
+            }
             sb = null;
         }
 
-        private void OutputImg(Wz_Image img, DifferenceType diffType, string imgName, string anchorName, string menuAnchorName, string outputDir, StreamWriter sw)
+        private void OutputImg(Wz_Image image, DifferenceType type, string name, string anchor, string menu, string outputDir, StreamWriter writer)
+        {
+            if (this.isUnityClient)
+            {
+                this.OutputUnityImageAction(type == DifferenceType.Remove ? null : image, type == DifferenceType.Remove ? image : null,
+                    writer, output => this.OutputImgCore(image, type, name, anchor, menu, outputDir, output));
+                return;
+            }
+            this.OutputImgCore(image, type, name, anchor, menu, outputDir, writer);
+        }
+
+        private void OutputImgCore(Wz_Image img, DifferenceType diffType, string imgName, string anchorName, string menuAnchorName, string outputDir, StreamWriter sw)
         {
             StateDetail = "img 구조 분석중";
             if (!img.TryExtract())
@@ -1943,48 +2097,55 @@ namespace WzComparerR2.Comparer
                     string fullPathToFile = node.FullPathToFile;
                     sw.Write("<tr class=\"r{0}\">", idx);
                     sw.Write("<td>{0}</td>", fullPath ?? " ");
-                    sw.Write("<td>{0}</td>", OutputNodeValue(fullPathToFile, node, 0, outputDir) ?? " ");
+                    sw.Write("<td>{0}</td>", OutputCompareNodeValue(fullPathToFile, node, 0, outputDir) ?? " ");
                     sw.WriteLine("</tr>");
 
-                    // 변경된 툴팁 출력
-                    if (OutputSkillTooltip)
+                    if (this.isUnityClient)
                     {
-                        if (imgName.StartsWith("Skill") || imgName.StartsWith("String"))
+                        this.CollectUnityTooltipIDs(fullPathToFile, diffType == DifferenceType.Remove ? null : node, diffType == DifferenceType.Remove ? node : null, idx == 0);
+                    }
+                    else
+                    {
+                        // 변경된 툴팁 출력
+                        if (OutputSkillTooltip)
                         {
-                            GetSkillID(node, idx == 0 ? true : false);
+                            if (imgName.StartsWith("Skill") || imgName.StartsWith("String"))
+                            {
+                                GetSkillID(node, idx == 0 ? true : false);
+                            }
+                            if (imgName.StartsWith("Character\\00002000.img"))
+                            {
+                                GetActionChanges(node, idx == 0 ? true : false);
+                            }
                         }
-                        if (imgName.StartsWith("Character\\00002000.img"))
+                        if (OutputItemTooltip && (imgName.StartsWith("Item") || imgName.StartsWith("String")))
                         {
-                            GetActionChanges(node, idx == 0 ? true : false);
+                            GetItemID(node, idx == 0 ? true : false);
                         }
-                    }
-                    if (OutputItemTooltip && (imgName.StartsWith("Item") || imgName.StartsWith("String")))
-                    {
-                        GetItemID(node, idx == 0 ? true : false);
-                    }
-                    if (OutputGearTooltip && (imgName.StartsWith("Character") || imgName.StartsWith("String")))
-                    {
-                        GetGearID(node, idx == 0 ? true : false);
-                    }
-                    if (OutputMapTooltip && (imgName.StartsWith("Etc") || imgName.StartsWith("Map") || imgName.StartsWith("String")))
-                    {
-                        GetMapID(node, idx == 0 ? true : false);
-                    }
-                    if (OutputMobTooltip && (imgName.StartsWith("Etc") || imgName.StartsWith("Mob") || imgName.StartsWith("String")))
-                    {
-                        GetMobID(node, idx == 0 ? true : false);
-                    }
-                    if (OutputNpcTooltip && (imgName.StartsWith("Etc") || imgName.StartsWith("Npc") || imgName.StartsWith("String")))
-                    {
-                        GetNpcID(node, idx == 0 ? true : false);
-                    }
-                    if (OutputQuestTooltip && (imgName.Contains("QuestInfo") || imgName.Contains("QuestData")))
-                    {
-                        GetQuestID(node, idx == 0 ? true : false);
-                    }
-                    if (OutputAchvTooltip && (imgName.StartsWith("Etc") && imgName.Contains("Achievement") && !imgName.Contains("_Canvas")))
-                    {
-                        GetAchvID(node, idx == 0 ? true : false);
+                        if (OutputGearTooltip && (imgName.StartsWith("Character") || imgName.StartsWith("String")))
+                        {
+                            GetGearID(node, idx == 0 ? true : false);
+                        }
+                        if (OutputMapTooltip && (imgName.StartsWith("Etc") || imgName.StartsWith("Map") || imgName.StartsWith("String")))
+                        {
+                            GetMapID(node, idx == 0 ? true : false);
+                        }
+                        if (OutputMobTooltip && (imgName.StartsWith("Etc") || imgName.StartsWith("Mob") || imgName.StartsWith("String")))
+                        {
+                            GetMobID(node, idx == 0 ? true : false);
+                        }
+                        if (OutputNpcTooltip && (imgName.StartsWith("Etc") || imgName.StartsWith("Npc") || imgName.StartsWith("String")))
+                        {
+                            GetNpcID(node, idx == 0 ? true : false);
+                        }
+                        if (OutputQuestTooltip && (imgName.Contains("QuestInfo") || imgName.Contains("QuestData")))
+                        {
+                            GetQuestID(node, idx == 0 ? true : false);
+                        }
+                        if (OutputAchvTooltip && (imgName.StartsWith("Etc") && imgName.Contains("Achievement") && !imgName.Contains("_Canvas")))
+                        {
+                            GetAchvID(node, idx == 0 ? true : false);
+                        }
                     }
 
                     if (node.Nodes.Count > 0)
@@ -2003,7 +2164,20 @@ namespace WzComparerR2.Comparer
             fnOutput(img.Node);
             sw.WriteLine("<tr><td colspan=\"2\"><a href=\"#{1}\">{0}</a></td></tr>", "돌아가기", menuAnchorName);
             sw.WriteLine("</table>");
-            img.Unextract();
+            if (!this.isUnityClient)
+            {
+                img.Unextract();
+            }
+        }
+
+        private string OutputCompareNodeValue(string path, Wz_Node node, int column, string outputDir,
+            IReadOnlyList<UnityFileComparer.CanvasPageDifference> pageDifferences = null)
+        {
+            if (this.isUnityClient && pageDifferences != null)
+            {
+                return this.OutputUnityCanvasPageDifferences(path, column, outputDir, pageDifferences);
+            }
+            return this.isUnityClient ? this.OutputUnityNodeValue(path, node, column, outputDir) : this.OutputNodeValue(path, node, column, outputDir);
         }
 
         protected virtual string OutputNodeValue(string fullPath, Wz_Node value, int col, string outputDir)
@@ -2078,7 +2252,7 @@ namespace WzComparerR2.Comparer
                         {
                             LogCompareError($"이미지 파일 출력 실패: {fileName}", ex);
                         }
-                        return string.Format("<img src=\"{0}/{1}\" />", isCanvas ? Path.Combine(outputDirName, canvas) : outputDirName, WebUtility.UrlEncode(fileName));
+                        return string.Format("<img src=\"{0}/{1}\" />", isCanvas ? Path.Combine(outputDirName, canvas) : outputDirName, Uri.EscapeDataString(fileName));
                     }
                     else
                     {

@@ -1,10 +1,12 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
-using WzComparerR2.UnityLib.Images;
+using System.Linq;
 using WzComparerR2.UnityLib.Unity;
 using WzComparerR2.UnityLib.Wzjs;
+using WzComparerR2.WzLib;
+using WzComparerR2.UnityLib.Classic;
 
-namespace WzComparerR2.UnityLib.Classic
+namespace WzComparerR2.UnityLib.Images
 {
     /// <summary>
     /// 圖片查詢與渲染：WZJS 的 Canvas / UOL 節點 → PNG。
@@ -21,7 +23,7 @@ namespace WzComparerR2.UnityLib.Classic
 
         private readonly ClassicCatalog catalog;
         private readonly IReadOnlyList<UnityFsBundle> bundles;
-        private readonly Func<string, WzjsNode> treeProvider;
+        private readonly Func<string, Wz_Node> treeProvider;
         private readonly object syncRoot = new object();
         private readonly Dictionary<string, byte[]> imageCache = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         private readonly List<string> imageCacheOrder = new List<string>();
@@ -29,7 +31,7 @@ namespace WzComparerR2.UnityLib.Classic
 
         public UnityImageRenderer(
             ClassicCatalog catalog, IReadOnlyList<UnityFsBundle> bundles,
-            Func<string, WzjsNode> treeProvider, string locale)
+            Func<string, Wz_Node> treeProvider)
         {
             if (catalog == null)
             {
@@ -46,20 +48,6 @@ namespace WzComparerR2.UnityLib.Classic
             this.catalog = catalog;
             this.bundles = bundles;
             this.treeProvider = treeProvider;
-            this.Locale = locale;
-        }
-
-        public string Locale { get; set; }
-
-        /// <summary>清空渲染快取（切換語系後應呼叫）。</summary>
-        public void ClearCache()
-        {
-            lock (this.syncRoot)
-            {
-                this.imageCache.Clear();
-                this.imageCacheOrder.Clear();
-                this.imageCacheBytes = 0;
-            }
         }
 
         /// <summary>讀取 <see cref="UnityEntryLocation"/> 指向的物件 bytes。</summary>
@@ -71,61 +59,23 @@ namespace WzComparerR2.UnityLib.Classic
         }
 
         /// <summary>取 canvas 或 uol 節點的圖片（PNG bytes）。查無圖時回 null。</summary>
-        public byte[] GetImage(string path)
+        public byte[] GetImage(string path, string region = null)
         {
-            byte[] cached = this.TryGetCachedImage(path);
+            string cacheKey = (region ?? string.Empty).ToUpperInvariant() + "\0" + path;
+            byte[] cached = this.TryGetCachedImage(cacheKey);
             if (cached != null)
             {
                 return cached;
             }
-            byte[] image = this.GetImageUncached(path);
+            byte[] image = this.GetImageUncached(path, region);
             if (image != null)
             {
-                return this.CacheImage(path, image);
+                return this.CacheImage(cacheKey, image);
             }
             return null;
         }
 
-        /// <summary>
-        /// 精確 frame 無法由 WZSS 節點鍵解出時，提供完整 atlas 頁作為預覽。
-        /// 僅接受已驗證的 Canvas 或 UOL 內部節點；不讓 img 根或一般 SubTree 誤顯示 atlas。
-        /// </summary>
-        public byte[] GetCanvasAtlasFallback(string path)
-        {
-            string imageKey;
-            string inner;
-            if (!this.catalog.TrySplitImagePrefix(path, out imageKey, out inner) || inner.Length == 0)
-            {
-                return null;
-            }
-            WzjsNode node = this.treeProvider(imageKey).Find(inner);
-            if (node == null || !node.IsImageCapable)
-            {
-                return null;
-            }
-
-            List<string> candidates = new List<string>();
-            candidates.Add(imageKey + "/" + inner);
-            int slash = imageKey.LastIndexOf('/');
-            if (slash >= 0)
-            {
-                candidates.Add(imageKey.Substring(0, slash) + "/" + inner);
-            }
-            candidates.Add(imageKey);
-
-            foreach (string candidate in candidates)
-            {
-                UnitySheetEntry entry = this.GetSheet(candidate);
-                if (entry == null || entry.AtlasPages.Count == 0)
-                {
-                    continue;
-                }
-                return this.RenderAtlasPage(entry.AtlasPages[0].Value);
-            }
-            return null;
-        }
-
-        private byte[] GetImageUncached(string path)
+        private byte[] GetImageUncached(string path, string region)
         {
             // spriteset 素材（TW/UI/...、Common/UI/...）：不在 catalog.Entries，
             // 用 SetAssets 的鍵做前綴比對，命中就以 m_Rect 切圖渲染。
@@ -153,28 +103,16 @@ namespace WzComparerR2.UnityLib.Classic
             // 在查索引前先以 WZJS 樹明確限縮。
             if (inner.Length > 0)
             {
-                WzjsNode node = this.treeProvider(imageKey).Find(inner);
-                if (node == null || !node.IsImageCapable)
+                Wz_Node node = this.treeProvider(imageKey).FindWzjsNode(inner);
+                if (node == null || !node.IsWzjsImageCapable())
                 {
                     return null;
                 }
             }
 
-            List<string> candidates = new List<string>();
-            if (inner.Length > 0)
+            foreach (string candidate in GetSheetCandidates(imageKey, inner))
             {
-                candidates.Add(imageKey + "/" + inner);
-                int slash = imageKey.LastIndexOf('/');
-                if (slash >= 0)
-                {
-                    candidates.Add(imageKey.Substring(0, slash) + "/" + inner);
-                }
-            }
-            candidates.Add(imageKey);
-
-            foreach (string candidate in candidates)
-            {
-                UnitySheetEntry entry = this.GetSheet(candidate);
+                UnitySheetEntry entry = this.GetSheet(candidate, region);
                 if (entry != null)
                 {
                     bool perImage = string.Equals(candidate, imageKey, StringComparison.Ordinal);
@@ -201,14 +139,48 @@ namespace WzComparerR2.UnityLib.Classic
             return null;
         }
 
-        private UnitySheetEntry GetSheet(string key)
+        internal IEnumerable<string> GetImageRegions(string path)
+        {
+            if (TrySplitSetAssetPrefix(this.catalog, path, out _, out _)
+                || !this.catalog.TrySplitImagePrefix(path, out string imageKey, out string inner))
+                return Array.Empty<string>();
+
+            foreach (string candidate in GetSheetCandidates(imageKey, inner))
+            {
+                if (this.catalog.Image.SheetsByPath.TryGetValue(candidate, out var variants) && variants.Count > 0)
+                {
+                    return variants.Keys.OrderBy(UnityCanvas.GetRegionPriority).ThenBy(code => code, StringComparer.Ordinal);
+                }
+            }
+            return Array.Empty<string>();
+        }
+
+        private static IEnumerable<string> GetSheetCandidates(string imageKey, string inner)
+        {
+            if (inner.Length > 0)
+            {
+                yield return imageKey + "/" + inner;
+                int slash = imageKey.LastIndexOf('/');
+                if (slash >= 0)
+                {
+                    yield return imageKey.Substring(0, slash) + "/" + inner;
+                }
+            }
+            yield return imageKey;
+        }
+
+        private UnitySheetEntry GetSheet(string key, string region = null)
         {
             Dictionary<string, UnitySheetEntry> variants;
             if (!this.catalog.Image.SheetsByPath.TryGetValue(key, out variants))
             {
                 return null;
             }
-            return UnityImageIndex.SelectLocalized(variants, this.Locale);
+            if (region == null)
+            {
+                region = variants.Keys.OrderBy(UnityCanvas.GetRegionPriority).ThenBy(code => code, StringComparer.Ordinal).FirstOrDefault();
+            }
+            return region != null && variants.TryGetValue(region.ToUpperInvariant(), out var entry) ? entry : null;
         }
 
         private static List<string> GetFrameInnerCandidates(string inner)
@@ -409,6 +381,10 @@ namespace WzComparerR2.UnityLib.Classic
         {
             byte[] data = this.ReadEntry(location);
             UnityTexture2DInfo texture = UnityObjectParsers.ParseTexture2D(data, true);
+            if (texture.IsEmpty)
+            {
+                return Array.Empty<byte>();
+            }
             UnityFsBundle bundle = this.bundles[location.BundleIndex];
             byte[] rgba = UnityTexture.FetchPixels(bundle, texture, data);
             UnityTexture.FlipVertical(rgba, texture.Width, texture.Height);
@@ -607,7 +583,7 @@ namespace WzComparerR2.UnityLib.Classic
         /// 則可從 WZJSON 解出其目標 Canvas，得到可驗證的精確映射。
         /// </summary>
         private static bool TryInferFrameFromUol(
-            WzjsNode root, string target, IReadOnlyList<WzssUolLink> links, out int frame)
+            Wz_Node root, string target, IReadOnlyList<WzssUolLink> links, out int frame)
         {
             frame = -1;
             Dictionary<string, SortedSet<int?>> framesByUol =
@@ -625,7 +601,7 @@ namespace WzComparerR2.UnityLib.Classic
 
             SortedSet<int> candidates = new SortedSet<int>();
             // WZJSON 的根本身是資產；inner 從根的 children 開始，不含根名稱。
-            foreach (WzjsNode child in root.Children)
+            foreach (Wz_Node child in root.GetWzjsChildren())
             {
                 WalkUol(child, string.Empty, target, framesByUol, candidates);
             }
@@ -641,13 +617,13 @@ namespace WzComparerR2.UnityLib.Classic
         }
 
         private static void WalkUol(
-            WzjsNode node, string path, string target,
+            Wz_Node node, string path, string target,
             Dictionary<string, SortedSet<int?>> framesByUol, SortedSet<int> candidates)
         {
-            string here = path.Length == 0 ? node.Name : path + "/" + node.Name;
-            if (node.Value.Kind == WzjsValueKind.Uol)
+            string here = path.Length == 0 ? node.GetWzjsName() : path + "/" + node.GetWzjsName();
+            if (node.GetWzjsValue().Kind == WzjsValueKind.Uol)
             {
-                string uol = node.Value.Text;
+                string uol = node.GetWzjsValue().Text;
                 if (string.Equals(ResolveUolTarget(here, uol), target, StringComparison.Ordinal))
                 {
                     SortedSet<int?> frames;
@@ -663,7 +639,7 @@ namespace WzComparerR2.UnityLib.Classic
                     }
                 }
             }
-            foreach (WzjsNode child in node.Children)
+            foreach (Wz_Node child in node.GetWzjsChildren())
             {
                 WalkUol(child, here, target, framesByUol, candidates);
             }

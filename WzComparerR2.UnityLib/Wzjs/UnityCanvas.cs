@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -6,8 +6,10 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using WzComparerR2.WzLib;
+using WzComparerR2.UnityLib.Classic;
+using WzComparerR2.UnityLib.Unity;
 
-namespace WzComparerR2.UnityLib.Classic
+namespace WzComparerR2.UnityLib.Wzjs
 {
     /// <summary>
     /// 一個 WZ-like 的 Canvas 節點值：代表「某個 Unity 資產路徑上的圖片」，
@@ -20,7 +22,7 @@ namespace WzComparerR2.UnityLib.Classic
         private readonly ClassicWzSource source;
         private readonly object syncRoot = new object();
         private byte[] png;
-        private readonly Images.UnitySheetEntry sheet;
+        private readonly Func<int, byte[]> pageProvider;
         private readonly Func<byte[]> imageProvider;
         private readonly bool isSheetAtlas;
         private static readonly string[] PreferredRegions = { "Common", "CN", "TW", "JP", "KR" };
@@ -32,6 +34,7 @@ namespace WzComparerR2.UnityLib.Classic
             ? Array.Empty<string>()
             : this.variants.Keys.OrderBy(GetRegionPriority);
         public string DefaultRegion { get; private set; }
+        public bool IsAssetImage { get; private set; }
 
         public bool TryGetVariant(string region, out UnityCanvas canvas)
         {
@@ -44,6 +47,10 @@ namespace WzComparerR2.UnityLib.Classic
             this.variants ??= new Dictionary<string, UnityCanvas>(StringComparer.OrdinalIgnoreCase);
             this.variants.TryGetValue(region, out var previous);
             this.variants[region] = canvas;
+            if (this.IsAssetImage)
+            {
+                canvas.MarkAsAssetImage();
+            }
             int priority = GetRegionPriority(region);
             if (this.defaultVariant == previous || priority < this.defaultRegionPriority)
             {
@@ -56,7 +63,7 @@ namespace WzComparerR2.UnityLib.Classic
             return false;
         }
 
-        private static int GetRegionPriority(string region)
+        internal static int GetRegionPriority(string region)
         {
             int priority = Array.FindIndex(PreferredRegions,
                 candidate => string.Equals(candidate, region, StringComparison.OrdinalIgnoreCase));
@@ -75,12 +82,16 @@ namespace WzComparerR2.UnityLib.Classic
         }
 
         internal UnityCanvas(ClassicWzSource source, string path, Images.UnitySheetEntry sheet)
-            : this(source, path, () => source.RenderPrefabTexture(sheet.AtlasPages[0].Value))
+            : this(source, path, sheet.AtlasPages.Select(page => page.Value).ToArray())
         {
-            this.sheet = sheet;
-            this.Pages = sheet.AtlasPages.Count;
         }
 
+        internal UnityCanvas(ClassicWzSource source, string path, IReadOnlyList<UnityEntryLocation> texturePages)
+            : this(source, path)
+        {
+            this.pageProvider = page => source.RenderPrefabTexture(texturePages[page]);
+            this.Pages = texturePages.Count;
+        }
 
         internal UnityCanvas(ClassicWzSource source, string path, bool isSheetAtlas)
             : base(0, 0, 0, Wz_TextureFormat.ARGB8888, 0, 1, 0, 0, null)
@@ -104,27 +115,73 @@ namespace WzComparerR2.UnityLib.Classic
         public string Path { get; private set; }
 
         /// <summary>Returns the PNG or a transparent pixel when the image is missing.</summary>
-        public byte[] GetPng()
+        public byte[] GetPng() => this.GetPng(0);
+
+        public byte[] GetPng(int page)
         {
             if (this.defaultVariant != null)
-                return this.defaultVariant.GetPng();
-
-            byte[] cached = this.png;
+            {
+                return this.defaultVariant.GetPng(page);
+            }
+            if (page < 0 || page >= this.ActualPages)
+            {
+                throw new ArgumentOutOfRangeException(nameof(page));
+            }
+            byte[] cached = page == 0 ? this.png : null;
             if (cached != null)
             {
                 return cached;
             }
-            lock (this.syncRoot)
+            // Use the same Source -> Canvas lock order as extraction and comparison.
+            lock (this.source.ReadLock)
             {
-                if (this.png == null)
+                lock (this.syncRoot)
                 {
-                    this.png = (this.imageProvider != null ? this.imageProvider() : this.isSheetAtlas
-                        ? this.source.GetSheetAtlas(this.Path, 0)
+                    if (page == 0 && this.png != null)
+                    {
+                        return this.png;
+                    }
+                    byte[] data = (this.pageProvider != null ? this.pageProvider(page)
+                        : page == 0 && this.imageProvider != null ? this.imageProvider()
+                        : this.isSheetAtlas || page > 0 ? this.source.GetSheetAtlas(this.Path, page)
                         : this.source.GetImage(this.Path)) ?? (byte[])EmptyPng.Clone();
+                    if (page == 0)
+                    {
+                        this.png = data;
+                    }
+                    return data;
                 }
-                return this.png;
             }
         }
+
+        public UnityCanvas GetPage(int page)
+        {
+            if (page < 0 || page >= this.ActualPages)
+            {
+                throw new ArgumentOutOfRangeException(nameof(page));
+            }
+            var canvas = new UnityCanvas(this.source, this.Path + "/page" + page, () => this.GetPng(page));
+            if (this.IsAssetImage)
+            {
+                canvas.MarkAsAssetImage();
+            }
+            return canvas;
+        }
+
+        internal void MarkAsAssetImage()
+        {
+            this.IsAssetImage = true;
+            if (this.variants != null)
+            {
+                foreach (UnityCanvas variant in this.variants.Values)
+                {
+                    variant.MarkAsAssetImage();
+                }
+            }
+        }
+
+        public bool IsEmpty => this.IsPageEmpty(0);
+        public bool IsPageEmpty(int page) => this.GetPng(page).Length == 0;
 
         public override int Width
         {
@@ -150,14 +207,11 @@ namespace WzComparerR2.UnityLib.Classic
 
         public override Bitmap ExtractPng(int page)
         {
-            if (this.defaultVariant != null)
-                return this.defaultVariant.ExtractPng(page);
-
-            if (page < 0 || page >= this.ActualPages)
-                throw new ArgumentOutOfRangeException(nameof(page));
-
-            byte[] data = page == 0 ? this.GetPng() : (this.sheet != null ? this.source.RenderPrefabTexture(this.sheet.AtlasPages[page].Value) : this.source.GetSheetAtlas(this.Path, page)) ?? EmptyPng;
-
+            byte[] data = this.GetPng(page);
+            if (data.Length == 0)
+            {
+                data = EmptyPng;
+            }
             using (var stream = new MemoryStream(data, false))
             using (var bitmap = new Bitmap(stream))
             {
@@ -185,6 +239,11 @@ namespace WzComparerR2.UnityLib.Classic
 
         private MemoryStream OpenPixels()
         {
+            if (this.IsEmpty)
+            {
+                return new MemoryStream(Array.Empty<byte>(), 0, 0, false, true);
+            }
+
             using (Bitmap bitmap = this.ExtractPng(0))
             {
                 var bounds = new Rectangle(0, 0, bitmap.Width, bitmap.Height);

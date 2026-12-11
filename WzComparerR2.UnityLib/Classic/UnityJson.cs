@@ -107,6 +107,15 @@ namespace WzComparerR2.UnityLib.Classic
                 while (this.index < this.text.Length)
                 {
                     char c = this.text[this.index];
+                    if (c == '/' && this.index + 1 < this.text.Length && this.text[this.index + 1] == '/') // 주석 무시
+                    {
+                        this.index += 2;
+                        while (this.index < this.text.Length && this.text[this.index] != '\r' && this.text[this.index] != '\n')
+                        {
+                            this.index++;
+                        }
+                        continue;
+                    }
                     if (c != ' ' && c != '\t' && c != '\r' && c != '\n')
                     {
                         return;

@@ -74,7 +74,7 @@ namespace WzComparerR2.UnityLib.Images
             UnityFsBundle bundle, int bundleIndex, string bundleStem, int nodeIndex,
             UnitySerializedFile serializedFile, IReadOnlyList<UnityContainerEntry> container,
             Dictionary<long, UnityObjectInfo> objectsByPathId,
-            ClassicCatalog.ExternalResolver resolveExternal, Func<int, UnityFsBundle> openBundle)
+            ClassicCatalog.ExternalResolver resolveExternal, Func<int, UnityFsBundle> getBundle)
         {
             // 早期 beta 的 bundle 名稱是 spritesheetgroup_*/spritesetgroup_*（Addressables
             // 群組前綴），因此不能只看檔名前綴，改以 container 路徑判斷。
@@ -109,7 +109,7 @@ namespace WzComparerR2.UnityLib.Images
             }
             if (isSet)
             {
-                this.CollectSet(bundle, bundleIndex, nodeIndex, serializedFile, container, locationOf, resolveExternal, openBundle);
+                this.CollectSet(bundle, bundleIndex, nodeIndex, serializedFile, container, locationOf, resolveExternal, getBundle);
             }
         }
 
@@ -127,41 +127,6 @@ namespace WzComparerR2.UnityLib.Images
                 }
             }
             return false;
-        }
-
-        /// <summary>優先使用目前語系，再使用共用圖集；仍找不到時取任一份，避免選錯地域導致圖片全數消失。</summary>
-        public static UnitySheetEntry SelectLocalized(
-            Dictionary<string, UnitySheetEntry> variants, string locale)
-        {
-            if (variants == null || variants.Count == 0)
-            {
-                return null;
-            }
-            if (variants.Count == 1)
-            {
-                foreach (UnitySheetEntry only in variants.Values)
-                {
-                    return only;
-                }
-            }
-            UnitySheetEntry found;
-            if (locale != null && variants.TryGetValue(locale.ToUpperInvariant(), out found))
-            {
-                return found;
-            }
-            if (variants.TryGetValue("COMMON", out found))
-            {
-                return found;
-            }
-            string firstKey = null;
-            foreach (string key in variants.Keys)
-            {
-                if (firstKey == null || string.CompareOrdinal(key, firstKey) < 0)
-                {
-                    firstKey = key;
-                }
-            }
-            return firstKey == null ? null : variants[firstKey];
         }
 
         private void CollectSheet(
@@ -230,7 +195,7 @@ namespace WzComparerR2.UnityLib.Images
         private void CollectSet(
             UnityFsBundle bundle, int bundleIndex, int nodeIndex, UnitySerializedFile serializedFile,
             IReadOnlyList<UnityContainerEntry> container, Func<long, UnityEntryLocation> locationOf,
-            ClassicCatalog.ExternalResolver resolveExternal, Func<int, UnityFsBundle> openBundle)
+            ClassicCatalog.ExternalResolver resolveExternal, Func<int, UnityFsBundle> getBundle)
         {
             UnityEntryLocation ResolveSprite(UnityPPtr pointer) => pointer.FileId == 0
                 ? locationOf(pointer.PathId) : resolveExternal(serializedFile, pointer, out _);
@@ -337,12 +302,10 @@ namespace WzComparerR2.UnityLib.Images
                     byte[] data;
                     try
                     {
-                        using (var externalBundle = spriteLocation.BundleIndex == bundleIndex
-                            ? null : openBundle(spriteLocation.BundleIndex))
-                        {
-                            data = (externalBundle ?? bundle).ReadNodeRange(
-                                spriteLocation.NodeIndex, spriteLocation.AbsoluteOffset, (int)spriteLocation.ByteSize);
-                        }
+                        // 공유 번들은 카탈로그/소스가 소유하므로 여기서는 닫지 않습니다.
+                        var spriteBundle = spriteLocation.BundleIndex == bundleIndex ? bundle : getBundle(spriteLocation.BundleIndex);
+                        data = spriteBundle.ReadNodeRange(
+                            spriteLocation.NodeIndex, spriteLocation.AbsoluteOffset, (int)spriteLocation.ByteSize);
                     }
                     catch (UnityException)
                     {
@@ -370,9 +333,8 @@ namespace WzComparerR2.UnityLib.Images
                         {
                             try
                             {
-                                using var externalBundle = atlasLocation.BundleIndex == bundleIndex
-                                    ? null : openBundle(atlasLocation.BundleIndex);
-                                byte[] atlasData = (externalBundle ?? bundle).ReadNodeRange(atlasLocation.NodeIndex,
+                                var atlasBundle = atlasLocation.BundleIndex == bundleIndex ? bundle : getBundle(atlasLocation.BundleIndex);
+                                byte[] atlasData = atlasBundle.ReadNodeRange(atlasLocation.NodeIndex,
                                     atlasLocation.AbsoluteOffset, (int)atlasLocation.ByteSize);
                                 atlas = UnityObjectParsers.ParseSpriteAtlas(atlasData, atlasFile.IsLittleEndian);
                             }
