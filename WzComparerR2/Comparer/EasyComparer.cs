@@ -1642,6 +1642,11 @@ namespace WzComparerR2.Comparer
                 match = GearEntryRegex.Match(node.FullPathToFile); // 추가/삭제 확인
             }
 
+            if (!match.Success)
+            {
+                match = GearInfoRegex.Match(node.FullPathToFile); // 변경점 중 장비 툴팁 출력할 것들
+            }
+
             if (change && !match.Success)
             {
                 match = GearIconRegex.Match(node.FullPathToFile); // 아이콘 변경 체크
