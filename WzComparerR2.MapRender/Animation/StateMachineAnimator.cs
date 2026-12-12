@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Text;
 using Microsoft.Xna.Framework;
+using WzComparerR2.Controls;
 
 namespace WzComparerR2.Animation
 {
@@ -15,8 +16,13 @@ namespace WzComparerR2.Animation
         }
 
         public StateMachineAnimator(ISpineAnimationData data)
+            : this(data, null, null)
         {
-            throw new NotImplementedException();
+        }
+
+        public StateMachineAnimator(ISpineAnimationData data, IDictionary<string, string> animations, IDictionary<string, int> durations, IDictionary<string, List<BodyRectFrame>> bodyRects = null)
+            : this(new SpineStateMachineData(data, animations, durations, bodyRects))
+        {
         }
 
         private StateMachineAnimator(IStateMachineAnimationData data)
@@ -39,6 +45,34 @@ namespace WzComparerR2.Animation
             get { return this.Data.CurrentRB; }
         }
 
+
+        public Rectangle CurrentRenderBounds
+        {
+            get
+            {
+                if (this.Data is SpineStateMachineData spineData)
+                {
+                    return spineData.RenderBounds;
+                }
+                return this.Data.GetMesh() is Frame frame ? frame.Rectangle : Rectangle.Empty;
+            }
+        }
+
+        public class BodyRectFrame
+        {
+            public BodyRectFrame(int time, bool active, bool curve, Rectangle bounds)
+            {
+                this.Time = time;
+                this.Active = active;
+                this.Curve = curve;
+                this.Bounds = bounds;
+            }
+
+            public int Time { get; }
+            public bool Active { get; }
+            public bool Curve { get; }
+            public Rectangle Bounds { get; }
+        }
 
         public void SetEffectData(Dictionary<string, RepeatableFrameAnimationData> data)
         {
@@ -220,55 +254,116 @@ namespace WzComparerR2.Animation
         /// </summary>
         private class SpineStateMachineData : IStateMachineAnimationData
         {
+            public SpineStateMachineData(ISpineAnimationData data, IDictionary<string, string> animations, IDictionary<string, int> durations, IDictionary<string, List<BodyRectFrame>> bodyRects)
+            {
+                this.animator = data.CreateAnimator();
+                this.animationItem = (AnimationItem)this.animator;
+                this.animations = animations == null
+                    ? this.animator.Animations.ToDictionary(name => name, name => name)
+                    : animations.Where(pair => this.animator.Animations.Contains(pair.Value)).ToDictionary(pair => pair.Key, pair => pair.Value);
+                this.durations = durations == null ? new() : new Dictionary<string, int>(durations);
+                this.bodyRects = bodyRects == null ? new() : bodyRects.ToDictionary(pair => pair.Key, pair => pair.Value.OrderBy(frame => frame.Time).ToList());
+                this.States = new ReadOnlyCollection<string>(this.animations.Keys.ToList());
+                if (string.IsNullOrEmpty(this.animator.SelectedSkin))
+                {
+                    var skin = this.animator.Skins.FirstOrDefault(name => !string.IsNullOrEmpty(name));
+                    if (skin != null)
+                    {
+                        this.animator.SelectedSkin = skin;
+                    }
+                }
+                this.SelectedStateIndex = -1;
+            }
+
+            private readonly ISpineAnimator animator;
+            private readonly AnimationItem animationItem;
+            private readonly IDictionary<string, string> animations;
+            private readonly IDictionary<string, int> durations;
+            private readonly IDictionary<string, List<BodyRectFrame>> bodyRects;
+            private int selectedIndex;
+            private double currentTime;
+            private Rectangle bounds;
+
+            public Rectangle RenderBounds { get; private set; }
+
             public string SelectedState
             {
-                get
-                {
-                    throw new NotImplementedException();
-                }
+                get { return this.selectedIndex < 0 ? null : this.States[this.selectedIndex]; }
             }
 
             public int SelectedStateIndex
             {
-                get
-                {
-                    throw new NotImplementedException();
-                }
-
+                get { return this.selectedIndex; }
                 set
                 {
-                    throw new NotImplementedException();
+                    this.selectedIndex = value >= 0 && value < this.States.Count ? value : -1;
+                    this.currentTime = 0;
+                    this.animator.SelectedAnimationName = this.SelectedState == null ? null : this.animations[this.SelectedState];
+                    this.UpdateBounds();
                 }
             }
 
             public Point CurrentLT
             {
-                get { return Point.Zero; }
+                get { return this.bounds.Location; }
             }
 
             public Point CurrentRB
             {
-                get { return Point.Zero; }
+                get { return new Point(this.bounds.Right, this.bounds.Bottom); }
             }
 
-            public ReadOnlyCollection<string> States
-            {
-                get
-                {
-                    throw new NotImplementedException();
-                }
-            }
+            public ReadOnlyCollection<string> States { get; private set; }
 
             public event EventHandler AnimationEnd;
 
             public object GetMesh()
             {
-                throw new NotImplementedException();
+                return this.SelectedState == null ? null : this.animator.Skeleton;
+            }
+
+            private void UpdateBounds(double? time = null)
+            {
+                this.RenderBounds = this.SelectedState == null ? Rectangle.Empty : this.animationItem.Measure();
+                if (this.SelectedState == null || !this.bodyRects.TryGetValue(this.SelectedState, out var frames))
+                {
+                    return;
+                }
+
+                var frame = frames.LastOrDefault(item => item.Time <= (time ?? this.currentTime));
+                if (frame != null)
+                {
+                    this.bounds = frame.Active ? frame.Bounds : Rectangle.Empty;
+                }
             }
 
             public void Update(TimeSpan deltaTime)
             {
-                throw new NotImplementedException();
+                if (this.SelectedState == null)
+                {
+                    return;
+                }
+
+                int length = this.durations.TryGetValue(this.SelectedState, out var duration) && duration > 0 ? duration : this.animationItem.Length;
+                this.currentTime += deltaTime.TotalMilliseconds;
+                length = Math.Max(1, length);
+                bool ended = this.currentTime >= length;
+                if (ended)
+                {
+                    this.UpdateBounds(length);
+                    this.currentTime %= length;
+                    this.animationItem.Reset();
+                    this.animationItem.Update(TimeSpan.FromMilliseconds(this.currentTime));
+                }
+                else
+                {
+                    this.animationItem.Update(deltaTime);
+                }
+                if (ended)
+                {
+                    this.AnimationEnd?.Invoke(this, EventArgs.Empty);
+                }
+                this.UpdateBounds();
             }
         }
     }

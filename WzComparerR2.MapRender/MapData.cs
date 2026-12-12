@@ -1315,6 +1315,59 @@ namespace WzComparerR2.MapRender
 
         private StateMachineAnimator CreateSMAnimator(Wz_Node node, ResourceLoader resLoader, bool forceCreateRegen = false)
         {
+            // detect spine
+            var spineNode = node.Nodes["spine"]?.ResolveUol();
+            var id = node.Text.EndsWith(".img") ? node.Text.Substring(0, node.Text.Length - 4) : node.Text;
+            var spineAssetNode = spineNode?.Nodes["skeleton.atlas"] ?? node.Nodes[id + ".atlas"] ?? node.Nodes["skeleton.atlas"];
+            if (spineAssetNode != null && resLoader.LoadAnimationData(spineAssetNode) is ISpineAnimationData spineData)
+            {
+                var animations = new Dictionary<string, string>();
+                var durations = new Dictionary<string, int>();
+                var bodyRects = new Dictionary<string, List<StateMachineAnimator.BodyRectFrame>>();
+                foreach (var actionNode in node.Nodes)
+                {
+                    var animationName = actionNode.Nodes["spineAniName"].GetValueEx<string>(null);
+                    if (string.IsNullOrEmpty(animationName))
+                    {
+                        animationName = actionNode.Nodes["aniName"].GetValueEx<string>(null);
+                    }
+                    if (!string.IsNullOrEmpty(animationName))
+                    {
+                        animations.Add(actionNode.Text, animationName);
+                        durations.Add(actionNode.Text, actionNode.Nodes["spineAniDuration"].GetValueEx<int>(0));
+                        var bodyRectNode = actionNode.Nodes["bodyRect"]?.ResolveUol();
+                        if (bodyRectNode != null)
+                        {
+                            var frames = new List<StateMachineAnimator.BodyRectFrame>();
+                            foreach (var frameNode in bodyRectNode.Nodes)
+                            {
+                                var lt = frameNode.Nodes["lt"].GetValueEx<Wz_Vector>(new Wz_Vector(0, 0)).ToPoint();
+                                var rb = frameNode.Nodes["rb"].GetValueEx<Wz_Vector>(new Wz_Vector(0, 0)).ToPoint();
+                                int time = frameNode.Nodes["time"].GetValueEx<int>(0);
+                                bool active = frameNode.Nodes["active"].GetValueEx<int>(0) != 0;
+                                bool curve = frameNode.Nodes["curve"].GetValueEx<int>(0) != 0;
+                                frames.Add(new StateMachineAnimator.BodyRectFrame(time, active, curve, new Rectangle(lt.X, lt.Y, rb.X - lt.X, rb.Y - lt.Y)));
+                            }
+                            bodyRects.Add(actionNode.Text, frames);
+                        }
+                    }
+                }
+                if (forceCreateRegen && !animations.ContainsKey("regen"))
+                {
+                    var defaultState = new[] { "stand", "fly", "move" }.FirstOrDefault(animations.ContainsKey);
+                    if (defaultState != null)
+                    {
+                        animations.Add("regen", animations[defaultState]);
+                        durations.Add("regen", 120);
+                    }
+                }
+                var animator = new StateMachineAnimator(spineData, animations, durations, bodyRects);
+                if (animator.Data.States.Count > 0)
+                {
+                    return animator;
+                }
+            }
+
             var aniData = new Dictionary<string, RepeatableFrameAnimationData>();
             if ((node.Nodes["info"]?.Nodes["component"]?.Nodes?.Count ?? 0) > 0)
             {

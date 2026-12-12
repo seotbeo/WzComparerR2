@@ -492,6 +492,16 @@ namespace WzComparerR2.MapRender
                 region[0] = rect;
                 return;
             }
+            else if (item is Patches2.LifeItem life && life.View.Animator is StateMachineAnimator animator
+                && (mesh.RenderObject is Spine.V2.Skeleton || mesh.RenderObject is Spine.Skeleton)
+                && ReferenceEquals(mesh.RenderObject, animator.Data.GetMesh()))
+            {
+                rect = animator.CurrentRenderBounds;
+                if (mesh.FlipX)
+                {
+                    rect.X = -rect.Right;
+                }
+            }
             else if (mesh.RenderObject is Frame)
             {
                 var frame = (Frame)mesh.RenderObject;
