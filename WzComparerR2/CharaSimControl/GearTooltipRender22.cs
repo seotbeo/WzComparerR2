@@ -772,7 +772,7 @@ namespace WzComparerR2.CharaSimControl
                 {
                     textList.Add($"#$gLv : 1  EXP : 1 / 12 ( 8% )#");
                 }
-                else if ((GearType)Gear.type == GearType.authenticSymbol || (GearType)Gear.type == GearType.grandAuthenticSymbol)
+                else if ((GearType)Gear.type == GearType.authenticSymbol || (GearType)Gear.type == GearType.grandAuthenticSymbol || (GearType)Gear.type == GearType.primeAuthenticSymbol)
                 {
                     textList.Add($"#$gLv : 1  EXP : 1 / 29 ( 3% )#");
                 }

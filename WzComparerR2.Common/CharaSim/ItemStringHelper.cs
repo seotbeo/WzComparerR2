@@ -737,6 +737,7 @@ namespace WzComparerR2.CharaSim
                 case GearType.arcaneSymbol: return "아케인심볼";
                 case GearType.authenticSymbol: return "어센틱심볼";
                 case GearType.grandAuthenticSymbol: return "그랜드 어센틱심볼";
+                case GearType.primeAuthenticSymbol: return "프라임 어센틱심볼";
                 default: return null;
             }
         }

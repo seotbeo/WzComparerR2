@@ -397,6 +397,7 @@ namespace WzComparerR2.CharaSim
                 case GearType.arcaneSymbol:
                 case GearType.authenticSymbol:
                 case GearType.grandAuthenticSymbol:
+                case GearType.primeAuthenticSymbol:
                 case GearType.petEquip:
                 case GearType.equipBag:
                     return false;
@@ -636,6 +637,7 @@ namespace WzComparerR2.CharaSim
                 case 1712:
                 case 1713:
                 case 1714:
+                case 1715:
                 case 1726:
                     return (GearType)(code / 1000);
             }

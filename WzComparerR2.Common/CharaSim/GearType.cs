@@ -566,6 +566,10 @@ namespace WzComparerR2.CharaSim
         /// </summary>
         grandAuthenticSymbol = 1714,
         /// <summary>
+        /// 프라임 어센틱심볼 1715
+        /// </summary>
+        primeAuthenticSymbol = 1715,
+        /// <summary>
         /// 모래시계 172_37
         /// </summary>
         hourGlass = 17237,
