@@ -8,29 +8,229 @@ namespace WzComparerR2.MapRender.Particles
     {
         internal const int Resolution = 1024;
         // These orders are the compiled cm[] ABI, not the WZ property's insertion order.
-        private static readonly Dictionary<string, string[]> ModuleParameters = new Dictionary<string, string[]>
+        private static readonly Dictionary<string, ParameterData[]> ModuleParameters =
+            new Dictionary<string, ParameterData[]>
         {
-            { "shape_rectangle_easy", new[] { "rect", "thickness", "direction", "rotation", "randomize_direction", "randomize_position" } },
-            { "shape_rectangle", new[] { "rect", "thickness", "direction", "speed", "rotation", "randomize_direction", "randomize_position" } },
-            { "shape_circle_easy", new[] { "radius", "radius_thickness", "start_angle", "rotation", "arc", "mode", "spread", "loop_speed", "randomize_direction", "spherize_direction", "randomize_position", "scale" } },
-            { "shape_circle", new[] { "radius", "radius_thickness", "start_angle", "rotation", "arc", "speed", "mode", "spread", "loop_speed", "randomize_direction", "spherize_direction", "randomize_position", "scale" } },
-            { "force_over_noise", new[] { "fieldsize", "strength", "speed_limit", "scroll_speed", "frequency", "distance", "circle_radius" } },
-            { "force_over_lifetime", new[] { "linear_force", "orbital_force", "radial_force" } },
-            { "texture_sheet_animation", new[] { "frame_over_time", "cycles" } },
-            { "curl_noise", new[] { "fieldsize", "strength", "scroll_speed", "frequency" } },
-            { "start_velocity", new[] { "init_speed", "angle" } },
-            { "shape_edge", new[] { "direction", "radius", "mode", "spread", "loop_speed", "randomize_direction", "spherize_direction", "randomize_position" } },
-            { "shape_edge_easy", new[] { "rotation", "radius", "mode", "spread", "loop_speed", "randomize_direction", "spherize_direction", "randomize_position" } },
-            { "position_over_noise", new[] { "fieldsize", "strength", "scroll_speed", "frequency" } },
-            { "spring_force", new[] { "center", "center_world_bias", "strength", "damping" } },
-            { "radial_velocity", new[] { "offset", "speed" } },
-            { "start_from_texture", new[] { "grid_size", "grid_scale", "offset" } },
-            { "shape_rectangle_texture", new[] { "rect", "direction", "speed", "rotation", "randomize_direction", "randomize_position", "sampling_texture" } },
-            { "maple_color_over_lifetime", new[] { "r", "g", "b", "a" } },
-            { "limit_velocity_over_lifetime_advanced", new[] { "speed_limit", "dampen", "dampen_per_second", "drag", "multiply_by_scale", "multiply_by_velocity" } },
+            {
+                "shape_rectangle_easy", new[]
+                {
+                    new ParameterData("rect", 4),
+                    new ParameterData("thickness", 1),
+                    new ParameterData("direction", 2),
+                    new ParameterData("rotation", 1),
+                    new ParameterData("randomize_direction", 1),
+                    new ParameterData("randomize_position", 1)
+                }
+            },
+            {
+                "shape_rectangle", new[]
+                {
+                    new ParameterData("rect", 4),
+                    new ParameterData("thickness", 1),
+                    new ParameterData("direction", 2),
+                    new ParameterData("speed", 1),
+                    new ParameterData("rotation", 1),
+                    new ParameterData("randomize_direction", 1),
+                    new ParameterData("randomize_position", 1)
+                }
+            },
+            {
+                "shape_circle_easy", new[]
+                {
+                    new ParameterData("radius", 1),
+                    new ParameterData("radius_thickness", 1),
+                    new ParameterData("start_angle", 1),
+                    new ParameterData("rotation", 1),
+                    new ParameterData("arc", 1),
+                    new ParameterData("mode", 1),
+                    new ParameterData("spread", 1),
+                    new ParameterData("loop_speed", 1),
+                    new ParameterData("randomize_direction", 1),
+                    new ParameterData("spherize_direction", 1),
+                    new ParameterData("randomize_position", 1),
+                    new ParameterData("scale", 2)
+                }
+            },
+            {
+                "shape_circle", new[]
+                {
+                    new ParameterData("radius", 1),
+                    new ParameterData("radius_thickness", 1),
+                    new ParameterData("start_angle", 1),
+                    new ParameterData("rotation", 1),
+                    new ParameterData("arc", 1),
+                    new ParameterData("speed", 1),
+                    new ParameterData("mode", 1),
+                    new ParameterData("spread", 1),
+                    new ParameterData("loop_speed", 1),
+                    new ParameterData("randomize_direction", 1),
+                    new ParameterData("spherize_direction", 1),
+                    new ParameterData("randomize_position", 1),
+                    new ParameterData("scale", 2)
+                }
+            },
+            {
+                "force_over_noise", new[]
+                {
+                    new ParameterData("fieldsize", 2),
+                    new ParameterData("strength", 1),
+                    new ParameterData("speed_limit", 1),
+                    new ParameterData("scroll_speed", 1),
+                    new ParameterData("frequency", 1),
+                    new ParameterData("distance", 1),
+                    new ParameterData("circle_radius", 1)
+                }
+            },
+            {
+                "force_over_lifetime", new[]
+                {
+                    new ParameterData("linear_force", 2),
+                    new ParameterData("orbital_force", 1),
+                    new ParameterData("radial_force", 1)
+                }
+            },
+            {
+                "texture_sheet_animation", new[]
+                {
+                    new ParameterData("frame_over_time", 1),
+                    new ParameterData("cycles", 1)
+                }
+            },
+            {
+                "curl_noise", new[]
+                {
+                    new ParameterData("fieldsize", 2),
+                    new ParameterData("strength", 1),
+                    new ParameterData("scroll_speed", 1),
+                    new ParameterData("frequency", 1)
+                }
+            },
+            {
+                "start_velocity", new[]
+                {
+                    new ParameterData("init_speed", 1),
+                    new ParameterData("angle", 1)
+                }
+            },
+            {
+                "shape_edge", new[]
+                {
+                    new ParameterData("direction", 2),
+                    new ParameterData("radius", 1),
+                    new ParameterData("mode", 1),
+                    new ParameterData("spread", 1),
+                    new ParameterData("loop_speed", 1),
+                    new ParameterData("randomize_direction", 1),
+                    new ParameterData("spherize_direction", 1),
+                    new ParameterData("randomize_position", 1)
+                }
+            },
+            {
+                "shape_edge_easy", new[]
+                {
+                    new ParameterData("rotation", 1),
+                    new ParameterData("radius", 1),
+                    new ParameterData("mode", 1),
+                    new ParameterData("spread", 1),
+                    new ParameterData("loop_speed", 1),
+                    new ParameterData("randomize_direction", 1),
+                    new ParameterData("spherize_direction", 1),
+                    new ParameterData("randomize_position", -1)
+                }
+            },
+            {
+                "position_over_noise", new[]
+                {
+                    new ParameterData("fieldsize", 2),
+                    new ParameterData("strength", 1),
+                    new ParameterData("scroll_speed", 1),
+                    new ParameterData("frequency", 1)
+                }
+            },
+            {
+                "spring_force", new[]
+                {
+                    new ParameterData("center", 2),
+                    new ParameterData("center_world_bias", 1),
+                    new ParameterData("strength", 1),
+                    new ParameterData("damping", 1)
+                }
+            },
+            {
+                "radial_velocity", new[]
+                {
+                    new ParameterData("offset", 2),
+                    new ParameterData("speed", 1)
+                }
+            },
+            {
+                "start_from_texture", new[]
+                {
+                    new ParameterData("grid_size", 2),
+                    new ParameterData("grid_scale", 2),
+                    new ParameterData("offset", 2)
+                }
+            },
+            {
+                "shape_rectangle_texture", new[]
+                {
+                    new ParameterData("rect", 4),
+                    new ParameterData("direction", 2),
+                    new ParameterData("speed", 1),
+                    new ParameterData("rotation", 1),
+                    new ParameterData("randomize_direction", 1),
+                    new ParameterData("randomize_position", 1),
+                    new ParameterData("sampling_texture", 0)
+                }
+            },
+            {
+                "maple_color_over_lifetime", new[]
+                {
+                    new ParameterData("r", 1),
+                    new ParameterData("g", 1),
+                    new ParameterData("b", 1),
+                    new ParameterData("a", 1)
+                }
+            },
+            {
+                "limit_velocity_over_lifetime_advanced", new[]
+                {
+                    new ParameterData("speed_limit", 1),
+                    new ParameterData("dampen", 1),
+                    new ParameterData("dampen_per_second", 1),
+                    new ParameterData("drag", 1),
+                    new ParameterData("multiply_by_scale", 1),
+                    new ParameterData("multiply_by_velocity", 1)
+                }
+            },
             // CS5 divides by group_count; the remaining two parameters are multiplied together.
-            { "texture_sheet_group_animation", new[] { "group_count", "frame_over_time", "cycles" } },
-            { "shape_concentric_circle", new[] { "radius", "number_of_circle", "radius_thickness", "start_angle", "rotation", "arc", "speed", "mode", "spread", "loop_speed", "randomize_direction", "spherize_direction", "randomize_position", "scale" } }
+            {
+                "texture_sheet_group_animation", new[]
+                {
+                    new ParameterData("group_count", 1),
+                    new ParameterData("frame_over_time", 1),
+                    new ParameterData("cycles", 1)
+                }
+            },
+            {
+                "shape_concentric_circle", new[]
+                {
+                    new ParameterData("radius", 1),
+                    new ParameterData("number_of_circle", 1),
+                    new ParameterData("radius_thickness", 1),
+                    new ParameterData("start_angle", 1),
+                    new ParameterData("rotation", 1),
+                    new ParameterData("arc", 1),
+                    new ParameterData("speed", 1),
+                    new ParameterData("mode", 1),
+                    new ParameterData("spread", 1),
+                    new ParameterData("loop_speed", 1),
+                    new ParameterData("randomize_direction", 1),
+                    new ParameterData("spherize_direction", 1),
+                    new ParameterData("randomize_position", 1),
+                    new ParameterData("scale", 2)
+                }
+            }
         };
         internal readonly List<Vector4> Constants = new List<Vector4>();
         internal readonly List<Vector4[]> Curves = new List<Vector4[]>();
@@ -81,18 +281,37 @@ namespace WzComparerR2.MapRender.Particles
                 }
                 yield break;
             }
-            if (module.Parameters.Count != order.Length)
+            foreach (string name in module.Parameters.Keys)
             {
-                throw new NotSupportedException("Unexpected particle parameter count for " + module.Name);
-            }
-            foreach (string name in order)
-            {
-                if (!module.Parameters.TryGetValue(name, out var parameter))
+                if (!Array.Exists(order, definition => definition.Name == name))
                 {
-                    throw new NotSupportedException("Missing particle parameter: " + module.Name + "/" + name);
+                    throw new NotSupportedException("Unknown particle parameter: " + module.Name + "/" + name);
+                }
+            }
+            foreach (var definition in order)
+            {
+                if (!module.Parameters.TryGetValue(definition.Name, out var parameter))
+                {
+                    if (definition.Components < 0)
+                    {
+                        throw new NotSupportedException("Cannot infer missing particle parameter dimensions: " + module.Name + "/" + definition.Name);
+                    }
+                    parameter = ParticleParameter.CreateZero(definition.Components);
                 }
                 yield return parameter;
             }
+        }
+
+        private readonly struct ParameterData
+        {
+            internal ParameterData(string name, int components)
+            {
+                this.Name = name;
+                this.Components = components;
+            }
+
+            internal string Name { get; }
+            internal int Components { get; }
         }
 
         private void Add(List<ParticleModule> modules, List<int> references)

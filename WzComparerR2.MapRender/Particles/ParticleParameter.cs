@@ -45,6 +45,21 @@ namespace WzComparerR2.MapRender.Particles
             return new Vector4(Number(node?.Nodes["x"]), Number(node?.Nodes["y"]), Number(node?.Nodes["z"]), Number(node?.Nodes["w"]));
         }
 
+        internal static ParticleParameter CreateZero(int components)
+        {
+            if (components < 0 || components > 4)
+            {
+                throw new ArgumentOutOfRangeException(nameof(components));
+            }
+            return new ParticleParameter
+            {
+                Components = components,
+                Mode = components == 0 ? 4 : 0,
+                lower = Vector4.Zero,
+                upper = Vector4.Zero
+            };
+        }
+
         internal static ParticleParameter Read(Wz_Node node)
         {
             if (node == null)
