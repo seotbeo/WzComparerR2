@@ -801,9 +801,9 @@ namespace WzComparerR2.CharaSimControl
             rectResult.Y = picH - rectResult.Height;
         }
 
-        private static string GetNameTagSizeIndex(Wz_Node resNode, int nameWidth)
+        private static string GetNameTagSizeIndex(Wz_Node resNode, int nameWidth, string sizePath = "NameTagSize")
         {
-            Wz_Node[] sizes = resNode.FindNodeByPath("NameTagSize")?.Nodes
+            Wz_Node[] sizes = resNode.FindNodeByPath(sizePath)?.Nodes
                 .Where(node => int.TryParse(node.Text, out _))
                 .OrderBy(node => int.Parse(node.Text, CultureInfo.InvariantCulture)).ToArray();
             if (sizes == null || sizes.Length == 0)
@@ -910,6 +910,125 @@ namespace WzComparerR2.CharaSimControl
             picH = bounds.Bottom;
         }
 
+        public static void DrawSpecialChatBalloon(Graphics g, Wz_Node resNode, string tagName, int picW, out Rectangle rectResult, ref int picH, string nameString = "MAPLE", string jobString = "히어로")
+        {
+            rectResult = Rectangle.Empty;
+            if (g == null || resNode == null)
+            {
+                return;
+            }
+
+            const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            int nameFontSize = Math.Max(1, resNode.FindNodeByPath("nameFontSize").GetValueEx(12));
+            int jobFontSize = Math.Max(1, resNode.FindNodeByPath("jobFontSize").GetValueEx(11));
+            int chatFontSize = Math.Max(1, resNode.FindNodeByPath("chatFontSize").GetValueEx(12));
+            using var nameFont = new Font(ItemDetailFont2.FontFamily, nameFontSize, ItemDetailFont2.Style, GraphicsUnit.Pixel);
+            using var jobFont = new Font(ItemDetailFont2.FontFamily, jobFontSize, ItemDetailFont2.Style, GraphicsUnit.Pixel);
+            using var chatFont = new Font(ItemDetailFont2.FontFamily, chatFontSize, ItemDetailFont2.Style, GraphicsUnit.Pixel);
+            Color nameColor = Color.FromArgb(unchecked((int)resNode.FindNodeByPath("nameClr").GetValueEx(uint.MaxValue)));
+            Color jobColor = Color.FromArgb(unchecked((int)resNode.FindNodeByPath("jobClr").GetValueEx(uint.MaxValue)));
+            Color chatColor = Color.FromArgb(unchecked((int)resNode.FindNodeByPath("chatClr").GetValueEx(uint.MaxValue)));
+
+            Size Measure(string text, Font font, int fontSize)
+            {
+                if (string.IsNullOrEmpty(text))
+                {
+                    return Size.Empty;
+                }
+                int width = TextRenderer.MeasureText(g, text, font, new Size(int.MaxValue, int.MaxValue), flags).Width;
+                return new Size(width, fontSize);
+            }
+
+            string[] paragraphs = (tagName ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            int chatWidth = paragraphs.Max(text => Measure(text, chatFont, chatFontSize).Width);
+            string sizeIndex = GetNameTagSizeIndex(resNode, chatWidth, "chatBalloonSize") ?? "0";
+            Wz_Node sizeNode = resNode.FindNodeByPath(sizeIndex);
+            if (sizeNode == null)
+            {
+                return;
+            }
+
+            Point GetVectorPosition(string path)
+            {
+                var vector = sizeNode.FindNodeByPath("vector:" + path)?.GetValue<Wz_Vector>();
+                return vector == null ? Point.Empty : new Point(vector.X, vector.Y);
+            }
+
+            Wz_File sourceWzFile = resNode.GetNodeWzFile();
+            var top = BitmapOrigin.CreateFromNode(sizeNode.FindNodeByPath(false, "top", "0"), PluginBase.PluginManager.FindWz, sourceWzFile);
+            var center = BitmapOrigin.CreateFromNode(sizeNode.FindNodeByPath(false, "center", "0"), PluginBase.PluginManager.FindWz, sourceWzFile);
+            var bottom = BitmapOrigin.CreateFromNode(sizeNode.FindNodeByPath(false, "bottom", "0"), PluginBase.PluginManager.FindWz, sourceWzFile);
+            if (top.Bitmap == null || center.Bitmap == null || bottom.Bitmap == null)
+            {
+                return;
+            }
+
+            Point namePosition = GetVectorPosition("NameAndJob");
+            Point chatStart = GetVectorPosition("chatStart");
+            Point chatEnd = GetVectorPosition("chatEnd");
+
+            int availableWidth = Math.Max(1, chatEnd.X - chatStart.X);
+            var lines = new List<string>();
+            foreach (string paragraph in paragraphs)
+            {
+                string line = string.Empty;
+                var elements = StringInfo.GetTextElementEnumerator(paragraph);
+                while (elements.MoveNext())
+                {
+                    string element = elements.GetTextElement();
+                    if (line.Length > 0 && Measure(line + element, chatFont, chatFontSize).Width > availableWidth)
+                    {
+                        lines.Add(line);
+                        line = string.Empty;
+                    }
+                    line += element;
+                }
+                lines.Add(line);
+            }
+
+            int lineHeight = center.Bitmap.Height;
+            int centerY = top.Bitmap.Height;
+            int chatY = centerY + (lineHeight - chatFontSize) / 2;
+            int chatBottom = chatY + (lines.Count - 1) * lineHeight + chatFontSize;
+            int centerCount = Math.Max(1, (Math.Max(0, chatBottom - centerY) + lineHeight - 1) / lineHeight);
+            int centerHeight = centerCount * lineHeight;
+            int bottomY = centerY + centerHeight;
+            Size nameSize = Measure(nameString, nameFont, nameFontSize);
+            Size jobSize = Measure(jobString, jobFont, jobFontSize);
+            Point jobPosition = new Point(namePosition.X + nameSize.Width + resNode.FindNodeByPath("nameJobGap").GetValueEx(6), namePosition.Y + nameFontSize - jobFontSize);
+            Rectangle bounds = new Rectangle(Point.Empty, top.Bitmap.Size);
+            bounds = Rectangle.Union(bounds, new Rectangle(0, centerY, center.Bitmap.Width, centerHeight));
+            bounds = Rectangle.Union(bounds, new Rectangle(0, bottomY, bottom.Bitmap.Width, bottom.Bitmap.Height));
+            bounds = Rectangle.Union(bounds, new Rectangle(namePosition, nameSize));
+            bounds = Rectangle.Union(bounds, new Rectangle(jobPosition, jobSize));
+            for (int i = 0; i < lines.Count; i++)
+            {
+                Size textSize = Measure(lines[i], chatFont, chatFontSize);
+                if (textSize.Width > 0)
+                {
+                    bounds = Rectangle.Union(bounds, new Rectangle(new Point(chatStart.X, chatY + i * lineHeight), textSize));
+                }
+            }
+
+            int x = (picW - bounds.Width) / 2 - bounds.Left;
+            int y = picH - bounds.Top;
+            g.DrawImage(top.Bitmap, x, y);
+            for (int i = 0; i < centerCount; i++)
+            {
+                g.DrawImage(center.Bitmap, x, y + centerY + i * lineHeight);
+            }
+            g.DrawImage(bottom.Bitmap, x, y + bottomY);
+            TextRenderer.DrawText(g, nameString, nameFont, new Point(x + namePosition.X, y + namePosition.Y), nameColor, flags);
+            TextRenderer.DrawText(g, jobString, jobFont, new Point(x + jobPosition.X, y + jobPosition.Y), jobColor, flags);
+            for (int i = 0; i < lines.Count; i++)
+            {
+                TextRenderer.DrawText(g, lines[i], chatFont, new Point(x + chatStart.X, y + chatY + i * lineHeight), chatColor, flags);
+            }
+            bounds.Offset(x, y);
+            rectResult = bounds;
+            picH = bounds.Bottom;
+        }
+
         public static void DrawChatBalloon(Graphics g, Wz_Node resNode, string tagName, int picW, ref int picH)
         {
             DrawChatBalloon(g, resNode, tagName, picW, out Rectangle rectResult, ref picH);
@@ -920,6 +1039,12 @@ namespace WzComparerR2.CharaSimControl
             rectResult = new Rectangle();
             if (g == null || resNode == null)
                 return;
+
+            if (resNode.FindNodeByPath("SpecialChatBalloon").GetValueEx(0) == 1)
+            {
+                DrawSpecialChatBalloon(g, resNode, tagName, picW, out rectResult, ref picH);
+                return;
+            }
 
             // 애니메이션 체크
             Wz_Node ani0Node = resNode.FindNodeByPath(false, "0");
