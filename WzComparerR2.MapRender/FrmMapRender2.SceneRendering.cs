@@ -1649,7 +1649,9 @@ namespace WzComparerR2.MapRender
         {
             var pSystem = particle.View?.ParticleSystem;
             var placement = particle.SubItems[0];
-            if (pSystem == null || placement.StartHidden || placement.Quest.Exists(quest => !patchVisibility.IsQuestVisible(quest.ID, quest.State)))
+            bool startHidden = placement.StartHidden && !(particle.Tags?.Any(tag =>
+                patchVisibility.TagsVisible.TryGetValue(tag, out bool visible) && visible) ?? false);
+            if (pSystem == null || startHidden || placement.Quest.Exists(quest => !patchVisibility.IsQuestVisible(quest.ID, quest.State)))
             {
                 return null;
             }
