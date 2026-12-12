@@ -265,7 +265,7 @@ namespace WzComparerR2.MapRender
                         this.controller.RecoverDied();
                         break;
 
-                    case string s when s.StartsWith("attack") || s.StartsWith("skill"):
+                    case string s when s.StartsWith("attack") || s.StartsWith("skill") || s.StartsWith("pattern"):
                         this.controller.EndAttack();
                         break;
 

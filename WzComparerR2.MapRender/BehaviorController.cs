@@ -123,6 +123,7 @@ namespace WzComparerR2.MapRender
         private ReadOnlyCollection<string> aniList;
         private ReadOnlyCollection<string> attackList;
         private ReadOnlyCollection<string> skillList;
+        private ReadOnlyCollection<string> patternList;
 
         private readonly TimeSpan MaxFrameTime = TimeSpan.FromMilliseconds(33);
         private readonly FootholdManager FHManager;
@@ -160,6 +161,7 @@ namespace WzComparerR2.MapRender
         private bool hasChaseMotion;
         private bool hasAttackMotion;
         private bool hasSkillMotion;
+        private bool hasPatternMotion;
 
         private int finalSpeed => this.flying ? this.flySpeed : (this.chasing ? this.chaseSpeed : this.speed);
         private int jumpTriggerDistance => (int)(Math.Abs(this.hSpeed) * 0.28f);
@@ -194,7 +196,7 @@ namespace WzComparerR2.MapRender
         public bool CanJump => this.hasJumpMotion && this.bState == BaseState.Idle;
         public bool CanFly => this.hasFlyMotion;
         public bool CanChase => this.hasChaseMotion;
-        public bool CanAttack => (this.hasAttackMotion || this.hasSkillMotion) && this.bState == BaseState.Idle;
+        public bool CanAttack => (this.hasAttackMotion || this.hasSkillMotion || this.hasPatternMotion) && this.bState == BaseState.Idle;
         public bool CanHit => this.bState == BaseState.Idle || this.bState == BaseState.Hit;
         public bool CanDie => this.bState != BaseState.Died;
         public int CurFoothold => this.curFootholdID;
@@ -226,8 +228,15 @@ namespace WzComparerR2.MapRender
                             return this.skillList[attackIdx];
                         }
                         break;
+
+                    case 2:
+                        if (this.attackIdx >= 0 && this.attackIdx < this.patternList.Count)
+                        {
+                            return this.patternList[attackIdx];
+                        }
+                        break;
                 }
-                return "";
+                return string.Empty;
             }
         }
 
@@ -246,6 +255,8 @@ namespace WzComparerR2.MapRender
             this.hasChaseMotion = aniList.Contains("chase");
             this.attackList = aniList.Where(a => a.StartsWith("attack")).ToList().AsReadOnly();
             this.skillList = aniList.Where(a => a.StartsWith("skill")).ToList().AsReadOnly();
+            this.patternList = aniList.Where(a => a.StartsWith("pattern")).ToList().AsReadOnly();
+            this.hasPatternMotion = patternList.Count > 0;
             this.hasAttackMotion = attackList.Count > 0;
             this.hasSkillMotion = skillList.Count > 0;
             this.inited |= InitState.AnimationList;
@@ -392,18 +403,29 @@ namespace WzComparerR2.MapRender
 
         public string DecideAttack()
         {
-            if (this.hasAttackMotion || this.hasSkillMotion)
+            int count = attackList.Count + skillList.Count + patternList.Count;
+            if (count <= 0)
             {
-                if (this.Random.NextPercent((float)attackList.Count / (attackList.Count + skillList.Count)))
-                {
-                    this.attackIdx = this.Random.Next(attackList.Count);
-                    this.attackType = 0;
-                }
-                else
-                {
-                    this.attackIdx = this.Random.Next(skillList.Count);
-                    this.attackType = 1;
-                }
+                this.attackIdx = -1;
+                this.attackType = -1;
+                return string.Empty;
+            }
+
+            var coef = this.Random.Next(count);
+            if (coef < attackList.Count)
+            {
+                this.attackIdx = coef;
+                this.attackType = 0;
+            }
+            else if (coef < attackList.Count + skillList.Count)
+            {
+                this.attackIdx = coef - attackList.Count;
+                this.attackType = 1;
+            }
+            else
+            {
+                this.attackIdx = coef - attackList.Count - skillList.Count;
+                this.attackType = 2;
             }
             return SelectedAttack;
         }
