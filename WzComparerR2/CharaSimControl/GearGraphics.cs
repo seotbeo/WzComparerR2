@@ -658,11 +658,13 @@ namespace WzComparerR2.CharaSimControl
             }
 
             bool customNameTag = resNode.FindNodeByPath("custom") != null;
+            bool aniNameTag = resNode.FindNodeByPath("aniNameTag").GetValueEx(false);
+            Wz_Node customResNode = customNameTag ? resNode.FindNodeByPath(false, "custom", "1") : null;
 
             //加载资源和文本颜色
             var wce = new[] { "w", "c", "e" }.Select(n =>
             {
-                var node = resNode.FindNodeByPath(n);
+                var node = customResNode?.FindNodeByPath(n) ?? resNode.FindNodeByPath(n);
                 if (node == null)
                 {
                     return new BitmapOrigin();
@@ -680,22 +682,25 @@ namespace WzComparerR2.CharaSimControl
             }
             else
             {
-                // 명찰 애니메이션 체크
-                int measuredWidth = string.IsNullOrEmpty(tagName) ? 0 : TextRenderer.MeasureText(g, tagName, ItemDetailFont2, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding).Width;
-                string sizeIndex = GetNameTagSizeIndex(resNode, measuredWidth);
-                foreach (var path in sizeIndex == null ? new[] { "2", "1", "0" } : new[] { sizeIndex })
+                Wz_Node animationResNode = customNameTag ? customResNode : resNode;
+                if (animationResNode != null)
                 {
-                    ani0Node = resNode.FindNodeByPath(false, path, "0");
-                    if (ani0Node != null)
+                    // 명찰 애니메이션 체크
+                    int measuredWidth = string.IsNullOrEmpty(tagName) ? 0 : TextRenderer.MeasureText(g, tagName, ItemDetailFont2, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding).Width;
+                    string sizeIndex = GetNameTagSizeIndex(animationResNode, measuredWidth);
+                    foreach (var path in sizeIndex == null ? new[] { "2", "1", "0" } : new[] { sizeIndex })
                     {
-                        ani0 = BitmapOrigin.CreateFromNode(ani0Node, PluginBase.PluginManager.FindWz);
-                        break;
+                        ani0Node = animationResNode.FindNodeByPath(false, path, "0");
+                        if (ani0Node != null)
+                        {
+                            ani0 = BitmapOrigin.CreateFromNode(ani0Node, PluginBase.PluginManager.FindWz);
+                            break;
+                        }
                     }
                 }
             }
 
             //测试y轴大小
-            bool aniNameTag = resNode.FindNodeByPath("aniNameTag").GetValueEx(false);
             int offsetY = aniNameTag ? 0 : wce.Min(bmp => bmp.OpOrigin.Y);
             int height = aniNameTag ? 0 :wce.Max(bmp => bmp.Rectangle.Bottom);
 
@@ -752,27 +757,24 @@ namespace WzComparerR2.CharaSimControl
             }
             else // ani mode
             {
-                bool mixedAniMode = wce[1].Bitmap != null && (wce[1].Bitmap.Width > 1 || wce[1].Bitmap.Height > 1)
-                    || aniNameTag;
+                bool mixedAniMode = !aniNameTag && wce[1].Bitmap != null && (wce[1].Bitmap.Width > 1 || wce[1].Bitmap.Height > 1);
 
-                offsetY = Math.Min((!aniNameTag ? offsetY : 0), ani0.OpOrigin.Y);
-                height = Math.Max((!aniNameTag ? height : 0), ani0.Rectangle.Bottom);
+                offsetY = Math.Min(offsetY, ani0.OpOrigin.Y);
+                height = Math.Max(height, ani0.Rectangle.Bottom);
 
                 int bgWidth = mixedAniMode ? wce[1].Bitmap.Width : nameWidth;
                 int left = center - bgWidth / 2;
-                int right = left + bgWidth;
                 int nameLeft = center - nameWidth / 2;
 
                 picH -= offsetY;
 
-                int shiftX = aniNameTag ? 0 : wce[1].Origin.X;
-                int shiftY = aniNameTag ? 0 : wce[1].Origin.Y;
-
                 if (mixedAniMode)
                 {
+                    int shiftX = wce[1].Origin.X;
+                    int shiftY = wce[1].Origin.Y;
                     // draw legay center
                     // Note: item 1143360 (MILESTONE) does not render well, ignore it.
-                    if (!aniNameTag) g.DrawImage(wce[1].Bitmap, left - wce[1].Origin.X, picH - wce[1].Origin.Y);
+                    g.DrawImage(wce[1].Bitmap, left - wce[1].Origin.X, picH - wce[1].Origin.Y);
                     // draw ani0 based on bg center position
                     g.DrawImage(ani0.Bitmap, left - shiftX - ani0.Origin.X, picH - shiftY - ani0.Origin.Y);
                     if (!string.IsNullOrEmpty(tagName)) // draw name
@@ -783,6 +785,19 @@ namespace WzComparerR2.CharaSimControl
                     }
 
                     rectResult.X = left - shiftX - ani0.Origin.X;
+                    rectResult.Width = ani0.Bitmap.Width;
+                }
+                else if (aniNameTag)
+                {
+                    int aniLeft = center - ani0.Origin.X;
+                    g.DrawImage(ani0.Bitmap, aniLeft, picH - ani0.Origin.Y);
+                    if (!string.IsNullOrEmpty(tagName))
+                    {
+                        using var brush = new SolidBrush(color);
+                        g.DrawString(tagName, font, brush, nameLeft, picH, fmt);
+                    }
+
+                    rectResult.X = aniLeft;
                     rectResult.Width = ani0.Bitmap.Width;
                 }
                 else
@@ -801,9 +816,12 @@ namespace WzComparerR2.CharaSimControl
             rectResult.Y = picH - rectResult.Height;
         }
 
-        private static string GetNameTagSizeIndex(Wz_Node resNode, int nameWidth, string sizePath = "NameTagSize")
+        private static string GetNameTagSizeIndex(Wz_Node resNode, int nameWidth, string sizePath = null)
         {
-            Wz_Node[] sizes = resNode.FindNodeByPath(sizePath)?.Nodes
+            Wz_Node sizeNode = sizePath == null
+                ? resNode.FindNodeByPath("aniNameTagSize") ?? resNode.FindNodeByPath("NameTagSize")
+                : resNode.FindNodeByPath(sizePath);
+            Wz_Node[] sizes = sizeNode?.Nodes
                 .Where(node => int.TryParse(node.Text, out _))
                 .OrderBy(node => int.Parse(node.Text, CultureInfo.InvariantCulture)).ToArray();
             if (sizes == null || sizes.Length == 0)
