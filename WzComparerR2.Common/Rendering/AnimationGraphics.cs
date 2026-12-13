@@ -155,7 +155,7 @@ namespace WzComparerR2.Rendering
         private static Matrix GetLayerWorld(OverlayAnimator layer, Matrix world, bool positionInScreenSpace)
         {
             Matrix position = Matrix.CreateTranslation(layer.Position.X, layer.Position.Y, 0);
-            return positionInScreenSpace ? layer.Transform * world * position : layer.Transform * position * world;
+            return positionInScreenSpace ? layer.Transform * world * position : layer.Transform * world;
         }
 
         private void ClearMaskArea(OverlayAnimator layer, Matrix world, bool positionInScreenSpace)

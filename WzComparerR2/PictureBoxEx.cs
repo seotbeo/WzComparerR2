@@ -158,7 +158,10 @@ namespace WzComparerR2
             foreach (var aniItem in rec.Items)
             {
                 var rect = aniItem.Measure();
-                rect.Offset(aniItem.Position);
+                if (!(aniItem is OverlayAnimator))
+                {
+                    rect.Offset(aniItem.Position);
+                }
                 bounds = UnionVisibleBounds(bounds, rect);
             }
             if (bounds.Width <= 0 || bounds.Height <= 0)
@@ -446,7 +449,10 @@ namespace WzComparerR2
             rec.ResetAll();
 
             var measuredBounds = aniItem.Measure();
-            measuredBounds.Offset(aniItem.Position);
+            if (!(aniItem is OverlayAnimator))
+            {
+                measuredBounds.Offset(aniItem.Position);
+            }
             var clipOptions = new AnimationClipOptions()
             {
                 StartTime = 0,
@@ -572,7 +578,10 @@ namespace WzComparerR2
                 foreach (var item in rec.Items)
                 {
                     var rect = item.Measure();
-                    rect.Offset(item.Position);
+                    if (!(item is OverlayAnimator))
+                    {
+                        rect.Offset(item.Position);
+                    }
                     bounds = UnionVisibleBounds(bounds, rect);
                 }
                 rec.Update(TimeSpan.FromMilliseconds(frameDelay));
