@@ -1136,7 +1136,26 @@ namespace WzComparerR2
             if (this.pictureBoxEx1.ShowOverlayAni)
             {
                 var layer = this.pictureBoxEx1.Items.OfType<OverlayAnimator>().LastOrDefault(item => item.IsVisible);
-                return layer == null ? "중첩" : "중첩_" + layer.Name;
+                if (layer == null)
+                {
+                    return "중첩";
+                }
+                string name = layer.Name;
+                if (!string.IsNullOrEmpty(layer.SourcePath))
+                {
+                    string[] parts = layer.SourcePath.Split('\\', '/');
+                    int start = 0;
+                    if (ImageHandlerConfig.Default.ImageNameMethod.Value != ImageNameMethod.PathToWz)
+                    {
+                        int imageIndex = Array.FindIndex(parts, part => part.EndsWith(".img", StringComparison.OrdinalIgnoreCase));
+                        if (imageIndex >= 0)
+                        {
+                            start = imageIndex;
+                        }
+                    }
+                    name = string.Join(".", parts.Skip(start));
+                }
+                return "중첩_" + name;
             }
             return this.pictureBoxEx1.PictureName;
         }
