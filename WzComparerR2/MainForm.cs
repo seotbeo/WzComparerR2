@@ -1112,6 +1112,15 @@ namespace WzComparerR2
 
             var aniItem = this.pictureBoxEx1.Items;
             var aniItemTime = this.pictureBoxEx1.ItemTimes;
+            if (this.pictureBoxEx1.ShowOverlayAni)
+            {
+                var visibleLayers = aniItem.OfType<OverlayAnimator>().Where(layer => layer.IsVisible).ToArray();
+                if (visibleLayers.Length == 1 && IsStaticOverlayImage(visibleLayers[0]))
+                {
+                    this.OnSaveAnimationPngFile(visibleLayers[0], options);
+                    return;
+                }
+            }
             var frameData = (aniItem?.FirstOrDefault(item => item is FrameAnimator) as FrameAnimator)?.Data;
             if (aniItem.Count == 1 && frameData != null && frameData.Frames.Count == 1 
                 && frameData.Frames[0].A0 == 255 && frameData.Frames[0].A1 == 255 && (frameData.Frames[0].Delay == 0 || pictureBoxEx1.ShowOverlayAni))
@@ -1129,6 +1138,24 @@ namespace WzComparerR2
                 // save as gif/apng
                 this.OnSaveGifFile(aniItem, aniItemTime, options);
             }
+        }
+
+        private static bool IsStaticOverlayImage(OverlayAnimator layer)
+        {
+            if (!(layer.Source is FrameAnimator frame) || frame.Data.Frames.Count != 1)
+            {
+                return false;
+            }
+
+            var options = layer.Options;
+            var image = frame.Data.Frames[0];
+            return image.A0 == image.A1
+                && options.AniOffset == 0
+                && options.MaskingType == OverlayMaskingType.None
+                && layer.MovementLength == 0
+                && layer.RotationLength == 0
+                && (!options.ScaleGradation || options.Scale == options.ScaleDst)
+                && (!options.AlphaGradation || options.Alpha == options.AlphaDst);
         }
 
         private string GetPictureSaveName()
