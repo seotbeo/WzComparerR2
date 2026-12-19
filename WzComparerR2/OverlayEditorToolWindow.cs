@@ -15,6 +15,7 @@ namespace WzComparerR2
             this.Owner = mainForm;
             this.Text = "애니메이션 중첩";
             this.FormBorderStyle = FormBorderStyle.SizableToolWindow;
+            this.ControlBox = false;
             this.ShowInTaskbar = false;
             this.MinimizeBox = false;
             this.MaximizeBox = false;

@@ -300,6 +300,7 @@
             this.buttonItemPBGA2 = new DevComponents.DotNetBar.ButtonItem();
             this.buttonItemPBGB1 = new DevComponents.DotNetBar.ButtonItem();
             this.buttonItemPBGB2 = new DevComponents.DotNetBar.ButtonItem();
+            this.pictureBoxTimeline = new DevComponents.DotNetBar.SliderItem();
             this.itemContainerRB4 = new DevComponents.DotNetBar.ItemContainer();
             this.itemContainerPrefLan1 = new DevComponents.DotNetBar.ItemContainer();
             this.itemContainerPrefLan11 = new DevComponents.DotNetBar.ItemContainer();
@@ -2139,12 +2140,25 @@
             this.buttonItemPBGB1,
             this.buttonItemPBPlay,
             this.buttonItemPBGA1,
-            this.buttonItemPBGA2,});
+            this.buttonItemPBGA2,
+            this.pictureBoxTimeline,});
             // 
             // 
             // 
             this.itemContainerPB1.TitleStyle.CornerType = DevComponents.DotNetBar.eCornerType.Square;
             // 
+            // pictureBoxTimeline
+            //
+            this.pictureBoxTimeline.BeginGroup = true;
+            this.pictureBoxTimeline.Enabled = false;
+            this.pictureBoxTimeline.LabelVisible = false;
+            this.pictureBoxTimeline.Maximum = 1;
+            this.pictureBoxTimeline.Minimum = 0;
+            this.pictureBoxTimeline.Name = "pictureBoxTimeline";
+            this.pictureBoxTimeline.Step = 1;
+            this.pictureBoxTimeline.Value = 0;
+            this.pictureBoxTimeline.Width = 200;
+            //
             // itemContainerPB2
             // 
             // 
@@ -3882,6 +3896,7 @@
         private DevComponents.DotNetBar.ButtonItem buttonItemPBGA2;
         private DevComponents.DotNetBar.ButtonItem buttonItemPBGB1;
         private DevComponents.DotNetBar.ButtonItem buttonItemPBGB2;
+        private DevComponents.DotNetBar.SliderItem pictureBoxTimeline;
         private DevComponents.DotNetBar.ItemContainer itemContainerRB4;
         private DevComponents.DotNetBar.ItemContainer itemContainerPrefLan1;
         private DevComponents.DotNetBar.ItemContainer itemContainerPrefLan11;

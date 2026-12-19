@@ -284,6 +284,36 @@ namespace WzComparerR2.Controls
             this.paused = false;
         }
 
+        public void SeekTime(int timeMs)
+        {
+            if (this.MaxLength <= 0 || this.Items.Count == 0)
+            {
+                return;
+            }
+
+            int target = Math.Max(0, Math.Min((this.MaxLength - 10) / 10 * 10, timeMs));
+            this.ResetTimer();
+            this.timeOffset = TimeSpan.FromMilliseconds(target);
+            for (int i = 0; i < this.Items.Count; i++)
+            {
+                var item = this.Items[i];
+                int localTime = Math.Max(0, target - this.ItemTimes[i].Item1);
+                if (item is OverlayAnimator layer)
+                {
+                    layer.Seek(localTime);
+                }
+                else if (item != null)
+                {
+                    item.Reset();
+                    if (target >= this.ItemTimes[i].Item1 && target < this.ItemTimes[i].Item2)
+                    {
+                        item.Update(TimeSpan.FromMilliseconds(localTime));
+                    }
+                }
+            }
+            this.Invalidate();
+        }
+
         protected void UpdateTimeOffset(int ms)
         {
             if (!this.IsPaused || !this.Visible)
@@ -294,7 +324,7 @@ namespace WzComparerR2.Controls
             var round = (10 - this.CurrentTime % 10) % 10;
             var offset = TimeSpan.FromMilliseconds(ms + round) + this.lastUpdateTime + this.timeOffset;
 
-            offset = TimeSpan.FromMilliseconds(Math.Max(0, Math.Min((this.MaxLength - this.timer.Interval) / 10 * 10, offset.TotalMilliseconds)));
+            offset = TimeSpan.FromMilliseconds(Math.Max(0, Math.Min((this.MaxLength - 10) / 10 * 10, offset.TotalMilliseconds)));
             this.ResetTimer();
             this.ResetAll();
             this.timeOffset = offset;

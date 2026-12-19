@@ -40,6 +40,7 @@ namespace WzComparerR2
         {
             InitializeComponent();
             this.InitializeWzQueryControl();
+            this.InitializePictureBoxTimeline();
             this.overlayWindow = this.InitializeOverlayControl();
 #if NET6_0_OR_GREATER
             // https://learn.microsoft.com/en-us/dotnet/core/compatibility/fx-core#controldefaultfont-changed-to-segoe-ui-9pt
@@ -104,6 +105,10 @@ namespace WzComparerR2
 
         // ui event flags
         bool _updatingClbRootNode;
+        bool _updatingPictureBoxTimeline;
+        bool _seekingPictureBoxTimeline;
+        bool _resumePictureBoxTimeline;
+        bool _resizingPictureBoxTimeline;
 
         //soundPlayer
         BassSoundPlayer soundPlayer;
@@ -1029,6 +1034,47 @@ namespace WzComparerR2
             }
         }
 
+        private void InitializePictureBoxTimeline()
+        {
+            this.pictureBoxTimeline.MouseDown += (sender, e) =>
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    this._seekingPictureBoxTimeline = true;
+                    this._resumePictureBoxTimeline = this.pictureBoxEx1.IsPlaying;
+                    this.PausePictureBox();
+                }
+            };
+            this.pictureBoxTimeline.MouseUp += (sender, e) => this.EndPictureBoxTimelineSeek();
+            this.ribbonBar5.MouseUp += (sender, e) => this.EndPictureBoxTimelineSeek();
+            this.ribbonBar5.MouseWheel += (sender, e) =>
+            {
+                if (this.pictureBoxTimeline.Visible && this.pictureBoxTimeline.Enabled && this.pictureBoxTimeline.Bounds.Contains(e.Location))
+                {
+                    int steps = e.Delta / SystemInformation.MouseWheelScrollDelta;
+                    this.pictureBoxTimeline.Value = (int)Math.Max(0, Math.Min(this.pictureBoxTimeline.Maximum, (long)this.pictureBoxTimeline.Value + steps));
+                    if (e is HandledMouseEventArgs handled)
+                    {
+                        handled.Handled = true;
+                    }
+                }
+            };
+            this.pictureBoxTimeline.ValueChanged += (sender, e) =>
+            {
+                if (!this._updatingPictureBoxTimeline)
+                {
+                    this.pictureBoxEx1.SeekTime(this.pictureBoxTimeline.Value * 10);
+                }
+            };
+            this.ribbonBar5.SizeChanged += (sender, e) => this.ResizePictureBoxTimeline();
+            this.pictureBoxEx1.SizeChanged += (sender, e) => this.ResizePictureBoxTimeline();
+            this.ribbonBar5.ItemLayoutUpdated += (sender, e) => this.ResizePictureBoxTimeline();
+            var timelineTimer = new System.Windows.Forms.Timer(this.components) { Interval = 30 };
+            timelineTimer.Tick += (sender, e) => this.UpdatePictureBoxTimeline();
+            timelineTimer.Start();
+            this.Shown += (sender, e) => this.ResizePictureBoxTimeline();
+        }
+
         private void buttonItemPBPlay_Click(object sender, EventArgs e)
         {
             if (this.pictureBoxEx1.Items.Count <= 0)
@@ -1101,6 +1147,72 @@ namespace WzComparerR2
                 return;
             }
             this.pictureBoxEx1.DoTimeUpdate(-360);
+        }
+
+        private void EndPictureBoxTimelineSeek()
+        {
+            if (!this._seekingPictureBoxTimeline)
+            {
+                return;
+            }
+            this._seekingPictureBoxTimeline = false;
+            if (this._resumePictureBoxTimeline && this.pictureBoxEx1.Items.Count > 0)
+            {
+                this.ResumePictureBox();
+            }
+            this._resumePictureBoxTimeline = false;
+        }
+
+        private void ResizePictureBoxTimeline()
+        {
+            if (this._resizingPictureBoxTimeline)
+            {
+                return;
+            }
+            this._resizingPictureBoxTimeline = true;
+            try
+            {
+                int availableWidth = Math.Min(this.ribbonBar5.ClientSize.Width, this.pictureBoxEx1.ClientSize.Width);
+                int width = Math.Max(0, Math.Min(200, availableWidth - this.buttonItemPBGA2.Bounds.Right - 16));
+                bool visible = width >= 32;
+                if (this.pictureBoxTimeline.Visible != visible || (visible && this.pictureBoxTimeline.Width != width))
+                {
+                    this.pictureBoxTimeline.Visible = visible;
+                    this.pictureBoxTimeline.Width = Math.Max(32, width);
+                    this.ribbonBar5.RecalcLayout();
+                }
+            }
+            finally
+            {
+                this._resizingPictureBoxTimeline = false;
+            }
+        }
+
+        private void UpdatePictureBoxTimeline()
+        {
+            if (this._seekingPictureBoxTimeline && (Control.MouseButtons & MouseButtons.Left) == 0)
+            {
+                this.EndPictureBoxTimelineSeek();
+            }
+            if (!this.pictureBoxTimeline.Visible)
+            {
+                return;
+            }
+            this._updatingPictureBoxTimeline = true;
+            try
+            {
+                int maximum = Math.Max(0, (this.pictureBoxEx1.MaxLength - 10) / 10);
+                this.pictureBoxTimeline.Enabled = this.pictureBoxEx1.Items.Count > 0 && maximum > 0;
+                this.pictureBoxTimeline.Maximum = Math.Max(1, maximum);
+                if (!this._seekingPictureBoxTimeline)
+                {
+                    this.pictureBoxTimeline.Value = Math.Max(0, Math.Min(maximum, this.pictureBoxEx1.CurrentTime / 10));
+                }
+            }
+            finally
+            {
+                this._updatingPictureBoxTimeline = false;
+            }
         }
 
         private void OnSaveImage(bool options)
