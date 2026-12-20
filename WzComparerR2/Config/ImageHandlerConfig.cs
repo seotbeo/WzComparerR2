@@ -105,6 +105,13 @@ namespace WzComparerR2.Config
             set { this["overlayRectColor"] = value; }
         }
 
+        [ConfigurationProperty("overlayCustomColors")]
+        [ConfigurationCollection(typeof(ConfigArrayList<int>.ItemElement))]
+        public ConfigArrayList<int> OverlayCustomColors
+        {
+            get { return (ConfigArrayList<int>)this["overlayCustomColors"]; }
+        }
+
         [ConfigurationProperty("overlayRectAlpha")]
         public ConfigItem<int> OverlayRectAlpha
         {

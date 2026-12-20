@@ -258,9 +258,28 @@ namespace WzComparerR2
                 var button = new Button { UseVisualStyleBackColor = false };
                 button.Click += (sender, e) =>
                 {
-                    using (var dialog = new ColorDialog { Color = (Color)property.GetValue(this.selected), FullOpen = true })
+                    var customColors = ImageHandlerConfig.Default.OverlayCustomColors;
+                    using (var dialog = new OverlayColorDialog
                     {
-                        if (dialog.ShowDialog(this) == DialogResult.OK)
+                        Color = (Color)property.GetValue(this.selected),
+                        FullOpen = true,
+                        CustomColors = customColors.Take(16).ToArray()
+                    })
+                    {
+                        dialog.CustomColorsChanged += (dialogSender, dialogEvent) =>
+                        {
+                            if (!customColors.SequenceEqual(dialog.CustomColors))
+                            {
+                                customColors.Clear();
+                                foreach (int color in dialog.CustomColors)
+                                {
+                                    customColors.Add(color);
+                                }
+                                ConfigManager.Save();
+                            }
+                        };
+                        var result = dialog.ShowDialog(this);
+                        if (result == DialogResult.OK)
                         {
                             this.Commit(property.Name, dialog.Color);
                         }
@@ -713,6 +732,69 @@ namespace WzComparerR2
                     this.isUpdatingValue = false;
                 }
             }
+        }
+
+        private sealed class OverlayColorDialog : ColorDialog
+        {
+            private const int WmInitDialog = 0x0110;
+            private const int WmCommand = 0x0111;
+            private const int WmDestroy = 0x0002;
+            private const int ColorAdd = 712;
+
+            private IntPtr customColorsPointer;
+            private bool customColorsAdded;
+
+            public event EventHandler CustomColorsChanged;
+
+            protected override IntPtr HookProc(IntPtr hWnd, int msg, IntPtr wparam, IntPtr lparam)
+            {
+                if (msg == WmInitDialog && lparam != IntPtr.Zero)
+                {
+                    var options = Marshal.PtrToStructure<ChooseColor>(lparam);
+                    this.customColorsPointer = options.CustomColors;
+                    SetDlgItemText(hWnd, ColorAdd, "선택한 칸에 사용자 지정 색 저장(&A)");
+                }
+                else if (msg == WmCommand && (wparam.ToInt64() & 0xffff) == ColorAdd
+                    && ((wparam.ToInt64() >> 16) & 0xffff) == 0)
+                {
+                    this.customColorsAdded = true;
+                }
+                else if (msg == WmDestroy && this.customColorsPointer != IntPtr.Zero)
+                {
+                    this.ReadCustomColors();
+                    this.customColorsPointer = IntPtr.Zero;
+                    if (this.customColorsAdded)
+                    {
+                        this.CustomColorsChanged?.Invoke(this, EventArgs.Empty);
+                    }
+                }
+                return base.HookProc(hWnd, msg, wparam, lparam);
+            }
+
+            private void ReadCustomColors()
+            {
+                var colors = new int[16];
+                Marshal.Copy(this.customColorsPointer, colors, 0, colors.Length);
+                this.CustomColors = colors;
+            }
+
+            [StructLayout(LayoutKind.Sequential)]
+            private struct ChooseColor
+            {
+                public int Size;
+                public IntPtr Owner;
+                public IntPtr Instance;
+                public int Result;
+                public IntPtr CustomColors;
+                public int Flags;
+                public IntPtr CustomData;
+                public IntPtr Hook;
+                public IntPtr TemplateName;
+            }
+
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            private static extern bool SetDlgItemText(IntPtr hWnd, int controlId, string text);
         }
 
         private sealed class RedrawScope : IDisposable
