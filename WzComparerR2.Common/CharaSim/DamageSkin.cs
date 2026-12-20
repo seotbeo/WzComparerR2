@@ -35,30 +35,38 @@ namespace WzComparerR2.CharaSim
         public Dictionary<string, BitmapOrigin> MiniDigit { get; set; }
         public int MiniDigitSpacing { get; set; }
         public bool MiniDigitBottomFix { get; set; }
+        public bool MiniDigitRelmoveOriginH { get; set; }
         public Dictionary<string, BitmapOrigin> BigDigit { get; set; }
         public int BigDigitSpacing { get; set; }
         public bool BigDigitBottomFix { get; set; }
+        public bool BigDigitRelmoveOriginH { get; set; }
         public Dictionary<string, BitmapOrigin> MiniCriticalDigit { get; set; }
         public int MiniCriticalDigitSpacing { get; set; }
         public bool MiniCriticalDigitBottomFix { get; set; }
+        public bool MiniCriticalDigitRelmoveOriginH { get; set; }
         public Dictionary<string, BitmapOrigin> BigCriticalDigit { get; set; }
         public int BigCriticalDigitSpacing { get; set; }
         public bool BigCriticalDigitBottomFix { get; set; }
+        public bool BigCriticalDigitRelmoveOriginH { get; set; }
         public Dictionary<string, BitmapOrigin> MiniUnit { get; set; }
         public int MiniUnitSpacing { get; set; }
         public bool MiniUnitBottomFix { get; set; }
+        public bool MiniUnitRelmoveOriginH { get; set; }
         public int MiniUnitDotSpace { get; set; }
         public Dictionary<string, BitmapOrigin> BigUnit { get; set; }
         public int BigUnitSpacing { get; set; }
         public bool BigUnitBottomFix { get; set; }
+        public bool BigUnitRelmoveOriginH { get; set; }
         public int BigUnitDotSpace { get; set; }
         public Dictionary<string, BitmapOrigin> MiniCriticalUnit { get; set; }
         public int MiniCriticalUnitSpacing { get; set; }
         public bool MiniCriticalUnitBottomFix { get; set; }
+        public bool MiniCriticalUnitRelmoveOriginH { get; set; }
         public int MiniCriticalUnitDotSpace { get; set; }
         public Dictionary<string, BitmapOrigin> BigCriticalUnit { get; set; }
         public int BigCriticalUnitSpacing { get; set; }
         public bool BigCriticalUnitBottomFix { get; set; }
+        public bool BigCriticalUnitRelmoveOriginH { get; set; }
         public int BigCriticalUnitDotSpace { get; set; }
         public Dictionary<string, BitmapOrigin> EtcBitmap { get; set; }
         public BitmapOrigin Sample { get; set; }
@@ -137,6 +145,10 @@ namespace WzComparerR2.CharaSim
                         {
                             damageSkin.MiniDigitBottomFix = digitNode.GetValueEx<int>(0) > 0;
                         }
+                        else if (digitNode.Text == "relmoveOriginH")
+                        {
+                            damageSkin.MiniDigitRelmoveOriginH = digitNode.GetValueEx<bool>(false);
+                        }
                     }
                     break;
                 case "NoRed1":
@@ -164,6 +176,10 @@ namespace WzComparerR2.CharaSim
                         else if (digitNode.Text == "bottomFix")
                         {
                             damageSkin.BigDigitBottomFix = digitNode.GetValueEx<int>(0) > 0;
+                        }
+                        else if (digitNode.Text == "relmoveOriginH")
+                        {
+                            damageSkin.BigDigitRelmoveOriginH = digitNode.GetValueEx<bool>(false);
                         }
                     }
                     break;
@@ -193,6 +209,10 @@ namespace WzComparerR2.CharaSim
                         {
                             damageSkin.MiniCriticalDigitBottomFix = digitNode.GetValueEx<int>(0) > 0;
                         }
+                        else if (digitNode.Text == "relmoveOriginH")
+                        {
+                            damageSkin.MiniCriticalDigitRelmoveOriginH = digitNode.GetValueEx<bool>(false);
+                        }
                     }
                     break;
                 case "NoCri1":
@@ -220,6 +240,10 @@ namespace WzComparerR2.CharaSim
                         else if (digitNode.Text == "bottomFix")
                         {
                             damageSkin.BigCriticalDigitBottomFix = digitNode.GetValueEx<int>(0) > 0;
+                        }
+                        else if (digitNode.Text == "relmoveOriginH")
+                        {
+                            damageSkin.BigCriticalDigitRelmoveOriginH = digitNode.GetValueEx<bool>(false);
                         }
                     }
                     break;
@@ -254,6 +278,10 @@ namespace WzComparerR2.CharaSim
                                     {
                                         damageSkin.MiniUnitBottomFix = digitNode.GetValueEx<int>(0) > 0;
                                     }
+                                    else if (digitNode.Text == "relmoveOriginH")
+                                    {
+                                        damageSkin.MiniUnitRelmoveOriginH = digitNode.GetValueEx<bool>(false);
+                                    }
                                     else if (digitNode.Text == "dotSpace")
                                     {
                                         damageSkin.MiniUnitDotSpace = digitNode.GetValue<int>();
@@ -285,6 +313,10 @@ namespace WzComparerR2.CharaSim
                                     else if (digitNode.Text == "bottomFix")
                                     {
                                         damageSkin.BigUnitBottomFix = digitNode.GetValueEx<int>(0) > 0;
+                                    }
+                                    else if (digitNode.Text == "relmoveOriginH")
+                                    {
+                                        damageSkin.BigUnitRelmoveOriginH = digitNode.GetValueEx<bool>(false);
                                     }
                                     else if (digitNode.Text == "dotSpace")
                                     {
@@ -318,6 +350,10 @@ namespace WzComparerR2.CharaSim
                                     {
                                         damageSkin.MiniCriticalUnitBottomFix = digitNode.GetValueEx<int>(0) > 0;
                                     }
+                                    else if (digitNode.Text == "relmoveOriginH")
+                                    {
+                                        damageSkin.MiniCriticalUnitRelmoveOriginH = digitNode.GetValueEx<bool>(false);
+                                    }
                                     else if (digitNode.Text == "dotSpace")
                                     {
                                         damageSkin.MiniCriticalUnitDotSpace = digitNode.GetValue<int>();
@@ -349,6 +385,10 @@ namespace WzComparerR2.CharaSim
                                     else if (digitNode.Text == "bottomFix")
                                     {
                                         damageSkin.BigCriticalUnitBottomFix = digitNode.GetValueEx<int>(0) > 0;
+                                    }
+                                    else if (digitNode.Text == "relmoveOriginH")
+                                    {
+                                        damageSkin.BigCriticalUnitRelmoveOriginH = digitNode.GetValueEx<bool>(false);
                                     }
                                     else if (digitNode.Text == "dotSpace")
                                     {

@@ -1819,7 +1819,12 @@ namespace WzComparerR2.CharaSim
                     double part = Math.Round((double)value / 1_000_000_000_000, 1);
                     sb.AppendFormat("{0}T", part);
                 } */
-                if (value >= 1_000_000_000)
+                if (value >= 1_000_000_000_000)
+                {
+                    double part = Math.Round((double)value / 1_000_000_000_000, 1);
+                    sb.AppendFormat("{0}T", part);
+                }
+                else if (value >= 1_000_000_000)
                 {
                     double part = Math.Round((double)value / 1_000_000_000, 1);
                     sb.AppendFormat("{0}B", part);
