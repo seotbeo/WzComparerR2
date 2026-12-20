@@ -270,6 +270,7 @@ namespace WzComparerR2
             }
             bool updatePlayback = e.PropertyName == nameof(OverlayLayerSettings.Start)
                 || e.PropertyName == nameof(OverlayLayerSettings.Duration)
+                || e.PropertyName == nameof(OverlayLayerSettings.End)
                 || e.PropertyName == nameof(OverlayLayerSettings.FirstFrame)
                 || e.PropertyName == nameof(OverlayLayerSettings.LastFrame)
                 || e.PropertyName == nameof(OverlayLayerSettings.Animation)

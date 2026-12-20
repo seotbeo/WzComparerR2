@@ -401,12 +401,22 @@ namespace WzComparerR2
                 }
             }
 
-            if (name == nameof(OverlayLayerSettings.Duration) || name == nameof(OverlayLayerSettings.FirstFrame)
+            if (name == nameof(OverlayLayerSettings.Start) || name == nameof(OverlayLayerSettings.Duration)
+                || name == nameof(OverlayLayerSettings.End) || name == nameof(OverlayLayerSettings.FirstFrame)
                 || name == nameof(OverlayLayerSettings.LastFrame) || name == nameof(OverlayLayerSettings.Animation))
             {
                 int length = this.selected.Layer.PlaybackLength;
                 this.selected.Layer.Options.AlphaStart = Math.Min(this.selected.Layer.Options.AlphaStart, length);
                 this.selected.Layer.Options.AlphaEnd = Math.Min(this.selected.Layer.Options.AlphaEnd, length);
+            }
+
+            if (name == nameof(OverlayLayerSettings.Gradation) && this.selected.Layer.Options.AlphaGradation)
+            {
+                this.selected.Layer.Options.AlphaEnd = this.selected.Layer.PlaybackLength;
+            }
+            if (name == nameof(OverlayLayerSettings.ScaleGradation) && this.selected.Layer.Options.ScaleGradation)
+            {
+                this.selected.Layer.Options.ScaleEndTime = this.selected.Layer.PlaybackLength;
             }
 
             this.ValuesChanged?.Invoke(this, new PropertyChangedEventArgs(name));

@@ -105,11 +105,25 @@ namespace WzComparerR2
         [Category("시간"), DisplayName("원본 길이 (ms)"), ReadOnly(true)]
         public int SourceDuration => this.Layer.Source.Length;
 
-        [Category("시간"), DisplayName("시작 오프셋 (ms)")]
+        [Category("시간"), DisplayName("시작 시점 (ms)")]
         public int Start
         {
             get => this.Options.AniOffset;
-            set => this.Options.AniOffset = value;
+            set
+            {
+                if (this.Layer.IsHitbox || this.Layer.IsSpine || this.Layer.Frames?.Count == 1)
+                {
+                    this.Duration = this.End - value;
+                }
+                this.Options.AniOffset = value;
+            }
+        }
+
+        [Category("시간"), DisplayName("종료 시점 (ms)")]
+        public int End
+        {
+            get => this.Start + this.Duration;
+            set => this.Duration = value - this.Start;
         }
 
         [Category("시간"), DisplayName("재생 길이 (ms)")]
@@ -295,7 +309,7 @@ namespace WzComparerR2
             set => this.Options.ScaleEndTime = value;
         }
 
-        [Category("크기"), DisplayName("크기 변화 완료까지 반복")]
+        [Category("크기"), DisplayName("변화 완료까지 반복")]
         public bool FullScale
         {
             get => this.Options.FullScale;
@@ -368,9 +382,13 @@ namespace WzComparerR2
             switch (name)
             {
                 case nameof(Start):
-                    return new OverlayNumberRule(0, this.Layer.IsHitbox ? Math.Max(0, this.Options.AniEndTime) : 100000, 30);
+                    return this.Layer.IsHitbox || this.Layer.IsSpine || this.Layer.Frames?.Count == 1
+                        ? new OverlayNumberRule(Math.Max(0, this.End - 100000), Math.Min(100000, Math.Max(0, this.End - 1)), 30)
+                        : new OverlayNumberRule(0, 100000, 30);
+                case nameof(End):
+                    return new OverlayNumberRule(this.Start + 1, this.Start + 100000, 30);
                 case nameof(Duration):
-                    return new OverlayNumberRule(0, this.Layer.IsHitbox ? Math.Max(0, this.Options.AniEndTime) : 100000, 30);
+                    return new OverlayNumberRule(0, 100000, 30);
                 case nameof(FirstFrame):
                 case nameof(LastFrame):
                     return new OverlayNumberRule(0, Math.Max(0, (this.Layer.Frames?.Count ?? 1) - 1), 1);
@@ -419,6 +437,7 @@ namespace WzComparerR2
                         return !this.Layer.IsHitbox && this.Layer.Frames != null && this.Layer.Frames.Count > 1;
                     case nameof(SourceDuration):
                         return this.Layer.IsSpine;
+                    case nameof(End):
                     case nameof(Duration):
                         return this.Layer.IsHitbox || this.Layer.IsSpine || this.Layer.Frames?.Count == 1;
                     case nameof(Animation):
