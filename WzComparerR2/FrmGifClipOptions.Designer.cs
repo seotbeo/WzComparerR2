@@ -29,7 +29,6 @@ namespace WzComparerR2
         /// </summary>
         private void InitializeComponent()
         {
-            this.buttonOK = new DevComponents.DotNetBar.ButtonX();
             this.buttonCancel = new DevComponents.DotNetBar.ButtonX();
             this.tableLayoutPanel1 = new System.Windows.Forms.TableLayoutPanel();
             this.labelX13 = new DevComponents.DotNetBar.LabelX();
@@ -94,35 +93,19 @@ namespace WzComparerR2
             this.tableLayoutPanel2.SuspendLayout();
             this.SuspendLayout();
             // 
-            // buttonOK
-            // 
-            this.buttonOK.AccessibleRole = System.Windows.Forms.AccessibleRole.PushButton;
-            this.buttonOK.Anchor = System.Windows.Forms.AnchorStyles.None;
-            this.buttonOK.ColorTable = DevComponents.DotNetBar.eButtonColor.OrangeWithBackground;
-            this.buttonOK.DialogResult = System.Windows.Forms.DialogResult.OK;
-            this.buttonOK.Location = new System.Drawing.Point(58, 3);
-            this.buttonOK.Margin = new System.Windows.Forms.Padding(30, 3, 3, 3);
-            this.buttonOK.Name = "buttonOK";
-            this.buttonOK.Size = new System.Drawing.Size(75, 23);
-            this.buttonOK.Style = DevComponents.DotNetBar.eDotNetBarStyle.StyleManagerControlled;
-            this.buttonOK.Symbol = "";
-            this.buttonOK.SymbolSize = 1F;
-            this.buttonOK.TabIndex = 0;
-            this.buttonOK.Text = "OK";
-            // 
             // buttonCancel
             // 
             this.buttonCancel.AccessibleRole = System.Windows.Forms.AccessibleRole.PushButton;
             this.buttonCancel.Anchor = System.Windows.Forms.AnchorStyles.None;
             this.buttonCancel.ColorTable = DevComponents.DotNetBar.eButtonColor.OrangeWithBackground;
-            this.buttonCancel.DialogResult = System.Windows.Forms.DialogResult.Cancel;
+            this.buttonCancel.DialogResult = System.Windows.Forms.DialogResult.None;
             this.buttonCancel.Location = new System.Drawing.Point(195, 3);
-            this.buttonCancel.Margin = new System.Windows.Forms.Padding(3, 3, 30, 3);
+            this.buttonCancel.Margin = new System.Windows.Forms.Padding(3);
             this.buttonCancel.Name = "buttonCancel";
             this.buttonCancel.Size = new System.Drawing.Size(75, 23);
             this.buttonCancel.Style = DevComponents.DotNetBar.eDotNetBarStyle.StyleManagerControlled;
             this.buttonCancel.TabIndex = 1;
-            this.buttonCancel.Text = "Cancel";
+            this.buttonCancel.Text = "닫기";
             // 
             // tableLayoutPanel1
             // 
@@ -858,11 +841,9 @@ namespace WzComparerR2
             // 
             // tableLayoutPanel2
             // 
-            this.tableLayoutPanel2.ColumnCount = 2;
-            this.tableLayoutPanel2.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            this.tableLayoutPanel2.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            this.tableLayoutPanel2.Controls.Add(this.buttonCancel, 1, 0);
-            this.tableLayoutPanel2.Controls.Add(this.buttonOK, 0, 0);
+            this.tableLayoutPanel2.ColumnCount = 1;
+            this.tableLayoutPanel2.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.tableLayoutPanel2.Controls.Add(this.buttonCancel, 0, 0);
             this.tableLayoutPanel2.Dock = System.Windows.Forms.DockStyle.Bottom;
             this.tableLayoutPanel2.Location = new System.Drawing.Point(8, 313);
             this.tableLayoutPanel2.Name = "tableLayoutPanel2";
@@ -887,7 +868,7 @@ namespace WzComparerR2
             this.Name = "FrmGifClipOptions";
             this.Padding = new System.Windows.Forms.Padding(8);
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;
-            this.Text = "GifClipOptions";
+            this.Text = "사용자 지정 저장";
             this.tableLayoutPanel1.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)(this.txtStartTime)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.txtStopTime)).EndInit();
@@ -914,7 +895,6 @@ namespace WzComparerR2
 
         #endregion
 
-        private DevComponents.DotNetBar.ButtonX buttonOK;
         private DevComponents.DotNetBar.ButtonX buttonCancel;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel1;
         private DevComponents.DotNetBar.LabelX labelX1;

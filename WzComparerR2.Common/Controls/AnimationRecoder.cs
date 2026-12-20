@@ -216,6 +216,41 @@ namespace WzComparerR2.Controls
             }
         }
 
+        public Rectangle MeasureBounds(int delay, int[] timeline = null)
+        {
+            if (delay <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(delay));
+            }
+            int length = this.GetMaxLength();
+            this.ResetAll();
+            Rectangle bounds = Rectangle.Empty;
+            var delays = (IEnumerable<int>)timeline ?? Enumerable.Range(0, Math.Max(1, (int)Math.Ceiling((double)length / delay)))
+                .Select(index => Math.Min(delay, Math.Max(1, length - index * delay)));
+            foreach (int frameDelay in delays)
+            {
+                foreach (var item in this.Items)
+                {
+                    var rect = item.Measure();
+                    if (!(item is OverlayAnimator))
+                    {
+                        rect.Offset(item.Position);
+                    }
+                    if (rect.Width > 0 && rect.Height > 0)
+                    {
+                        bounds = bounds.Width <= 0 || bounds.Height <= 0 ? rect : Rectangle.Union(bounds, rect);
+                    }
+                }
+                this.Update(TimeSpan.FromMilliseconds(frameDelay));
+            }
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                bounds = new Rectangle(0, 0, 1, 1);
+            }
+            this.ResetAll();
+            return bounds;
+        }
+
         public int[] GetGifTimeLine(int preferredFrameDelay, int? maxFrameDelay = null)
         {
             if (preferredFrameDelay <= 0)

@@ -250,8 +250,8 @@ namespace WzComparerR2
             this.txtLeft.ForeColor = System.Drawing.SystemColors.ControlText;
             this.txtLeft.Location = new System.Drawing.Point(219, 3);
             this.txtLeft.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
-            this.txtLeft.MaxValue = 8192;
-            this.txtLeft.MinValue = -8192;
+            this.txtLeft.MaxValue = 16384;
+            this.txtLeft.MinValue = -16384;
             this.txtLeft.Name = "txtLeft";
             this.txtLeft.ShowUpDown = true;
             this.txtLeft.Size = new System.Drawing.Size(89, 21);
@@ -271,8 +271,8 @@ namespace WzComparerR2
             this.txtRight.ForeColor = System.Drawing.SystemColors.ControlText;
             this.txtRight.Location = new System.Drawing.Point(219, 36);
             this.txtRight.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
-            this.txtRight.MaxValue = 8192;
-            this.txtRight.MinValue = -8192;
+            this.txtRight.MaxValue = 16384;
+            this.txtRight.MinValue = -16384;
             this.txtRight.Name = "txtRight";
             this.txtRight.ShowUpDown = true;
             this.txtRight.Size = new System.Drawing.Size(89, 21);
@@ -292,8 +292,8 @@ namespace WzComparerR2
             this.txtTop.ForeColor = System.Drawing.SystemColors.ControlText;
             this.txtTop.Location = new System.Drawing.Point(316, 3);
             this.txtTop.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
-            this.txtTop.MaxValue = 8192;
-            this.txtTop.MinValue = -8192;
+            this.txtTop.MaxValue = 16384;
+            this.txtTop.MinValue = -16384;
             this.txtTop.Name = "txtTop";
             this.txtTop.ShowUpDown = true;
             this.txtTop.Size = new System.Drawing.Size(90, 21);
@@ -313,8 +313,8 @@ namespace WzComparerR2
             this.txtBottom.ForeColor = System.Drawing.SystemColors.ControlText;
             this.txtBottom.Location = new System.Drawing.Point(316, 36);
             this.txtBottom.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
-            this.txtBottom.MaxValue = 8192;
-            this.txtBottom.MinValue = -8192;
+            this.txtBottom.MaxValue = 16384;
+            this.txtBottom.MinValue = -16384;
             this.txtBottom.Name = "txtBottom";
             this.txtBottom.ShowUpDown = true;
             this.txtBottom.Size = new System.Drawing.Size(90, 21);
@@ -336,7 +336,7 @@ namespace WzComparerR2
             this.txtRadius.ForeColor = System.Drawing.SystemColors.ControlText;
             this.txtRadius.Location = new System.Drawing.Point(219, 69);
             this.txtRadius.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
-            this.txtRadius.MaxValue = 65530;
+            this.txtRadius.MaxValue = 8192;
             this.txtRadius.MinValue = 0;
             this.txtRadius.Name = "txtRadius";
             this.txtRadius.ShowUpDown = true;

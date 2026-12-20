@@ -27,12 +27,19 @@ namespace WzComparerR2
         {
             this.AutoAdjustPosition = true;
             this.sbInfo = new StringBuilder();
-            this.OverlayTransformChanged += (sender, e) => this.OverlayLayersChanged?.Invoke(this, EventArgs.Empty);
+            this.OverlayTransformChanged += (sender, e) =>
+            {
+                this.InvalidateSaveBounds();
+                this.OverlayLayersChanged?.Invoke(this, EventArgs.Empty);
+            };
         }
 
         public bool AutoAdjustPosition { get; set; }
         public string PictureName { get; set; }
         public bool ShowInfo { get; set; }
+        public bool CustomSaveEnabled => this.customSaveOptions != null;
+        public AnimationClipOptions CustomSaveOptions => this.customSaveOptions?.Clone();
+        public event EventHandler CustomSaveOptionsChanged;
 
         public override System.Drawing.Font Font
         {
@@ -60,7 +67,34 @@ namespace WzComparerR2
         private XnaFont xnaFont;
         private SpriteBatchEx sprite;
         private StringBuilder sbInfo;
+        private AnimationClipOptions customSaveOptions;
+        private bool saveBoundsDirty = true;
+        private Rectangle saveBounds;
+        private string saveBoundsSettings;
+        private int saveBoundsLength;
+        private Rectangle clipDragBounds;
+        private System.Drawing.Point clipDragPoint;
+        private int clipDragHandle = -1;
+        private bool isClipViewportDragging;
+        private const int ClipHandleSize = 8;
 
+        private Rectangle ClipBounds
+        {
+            get
+            {
+                return new Rectangle(this.customSaveOptions.Left.Value, this.customSaveOptions.Top.Value, 
+                    this.customSaveOptions.Right.Value - this.customSaveOptions.Left.Value, this.customSaveOptions.Bottom.Value - this.customSaveOptions.Top.Value);
+            }
+        }
+
+        private Vector2 ClipScreenOffset
+        {
+            get
+            {
+                return new Vector2(this.Padding.Left, this.Padding.Top) + (this.Items.FirstOrDefault()?.Position.ToVector2() ?? Vector2.Zero);
+            }
+        }
+        
         public void ShowImage(Wz_Png png)
         {
             this.ShowImage(png, 0);
@@ -137,13 +171,20 @@ namespace WzComparerR2
             return FrameAnimationData.CreateFromPngNode(node, this.GraphicsDevice, PluginBase.PluginManager.FindWz);
         }
 
-        public FrameAnimationData CaptureAnimation(IEnumerable<AnimationItem> aniItems, IEnumerable<Tuple<int, int>> aniItemTimes, int time = 0, Point? targetSize = null)
+        public FrameAnimationData CaptureAnimation(IEnumerable<AnimationItem> aniItems, IEnumerable<Tuple<int, int>> aniItemTimes, int time = 0, Point? targetSize = null, bool applyCustomSaveOptions = false)
         {
             var frameAnimationData = new FrameAnimationData();
 
             using var rec = new AnimationRecoder(this.GraphicsDevice);
             rec.Items.AddRange(aniItems);
             rec.ItemTimes.AddRange(aniItemTimes);
+            if (applyCustomSaveOptions && this.CustomSaveEnabled)
+            {
+                foreach (var item in rec.Items.Where(item => !(item is OverlayAnimator)))
+                {
+                    item.Position = Point.Zero;
+                }
+            }
             int length = rec.GetMaxLength();
 
             if (time < 0 || time > length)
@@ -167,6 +208,16 @@ namespace WzComparerR2
             if (bounds.Width <= 0 || bounds.Height <= 0)
             {
                 bounds = new Rectangle(0, 0, 1, 1);
+            }
+            if (applyCustomSaveOptions && this.CustomSaveEnabled)
+            {
+                var options = this.customSaveOptions;
+                bounds = this.ClipBounds;
+                targetSize = new Point(options.OutputWidth.Value, options.OutputHeight.Value);
+                if (targetSize.Value.X <= 0 || targetSize.Value.Y <= 0 || targetSize.Value.X > 16384 || targetSize.Value.Y > 16384)
+                {
+                    return null;
+                }
             }
             rec.Begin(bounds, targetSize);
             rec.Draw();
@@ -429,6 +480,7 @@ namespace WzComparerR2
 
         public void UpdateLength(int index)
         {
+            this.InvalidateSaveBounds();
             int start = this.ItemTimes[index].Item1;
             this.ItemTimes[index] = new Tuple<int, int>(0 + start, this.Items[index].Length + start);
             UpdateMaxLength();
@@ -436,7 +488,7 @@ namespace WzComparerR2
             ResetAll();
         }
 
-        public bool SaveAsPng(AnimationItem aniItem, string fileName, ImageHandlerConfig config, bool showOptions)
+        public bool SaveAsPng(AnimationItem aniItem, string fileName, ImageHandlerConfig config)
         {
             if (aniItem is FrameAnimator animator && animator.Data.Frames.Count == 1
                 && animator.Data.Frames[0].Png is UnityLib.Wzjs.UnityCanvas canvas && canvas.IsPageEmpty(animator.Data.Frames[0].Page))
@@ -446,6 +498,10 @@ namespace WzComparerR2
 
             using var rec = new AnimationRecoder(this.GraphicsDevice);
             rec.Items.Add(aniItem);
+            if (this.CustomSaveEnabled && !(aniItem is OverlayAnimator))
+            {
+                aniItem.Position = Point.Zero;
+            }
             rec.ResetAll();
 
             var measuredBounds = aniItem.Measure();
@@ -465,26 +521,7 @@ namespace WzComparerR2
                 OutputHeight = measuredBounds.Height,
             };
 
-            if (showOptions)
-            {
-                var frmOptions = new FrmGifClipOptions()
-                {
-                    ClipOptions = clipOptions,
-                    ClipOptionsNew = clipOptions,
-                };
-                if (frmOptions.ShowDialog() != DialogResult.OK)
-                {
-                    return false;
-                }
-
-                var clipOptionsNew = frmOptions.ClipOptionsNew;
-                clipOptions.Left = clipOptionsNew.Left ?? clipOptions.Left;
-                clipOptions.Top = clipOptionsNew.Top ?? clipOptions.Top;
-                clipOptions.Right = clipOptionsNew.Right ?? clipOptions.Right;
-                clipOptions.Bottom = clipOptionsNew.Bottom ?? clipOptions.Bottom;
-                clipOptions.OutputWidth = clipOptionsNew.OutputWidth ?? (clipOptions.Right - clipOptions.Left);
-                clipOptions.OutputHeight = clipOptionsNew.OutputHeight ?? (clipOptions.Bottom - clipOptions.Top);
-            }
+            clipOptions = this.ApplyCustomSaveOptions(clipOptions);
 
             var bounds = new Rectangle(
                 clipOptions.Left.Value,
@@ -492,7 +529,7 @@ namespace WzComparerR2
                 clipOptions.Right.Value - clipOptions.Left.Value,
                 clipOptions.Bottom.Value - clipOptions.Top.Value);
             var targetSize = new Point(clipOptions.OutputWidth.Value, clipOptions.OutputHeight.Value);
-            if (bounds.Width <= 0 || bounds.Height <= 0 || targetSize.X <= 0 || targetSize.Y <= 0)
+            if (bounds.Width <= 0 || bounds.Height <= 0 || targetSize.X <= 0 || targetSize.Y <= 0 || (this.CustomSaveEnabled && (targetSize.X > 16384 || targetSize.Y > 16384)))
             {
                 return false;
             }
@@ -553,12 +590,19 @@ namespace WzComparerR2
             }
         }
 
-        public bool SaveAsGif(IEnumerable<AnimationItem> aniItem, IEnumerable<Tuple<int, int>> aniItemTime, string fileName, ImageHandlerConfig config, GifEncoder encoder, bool showOptions)
+        public bool SaveAsGif(IEnumerable<AnimationItem> aniItem, IEnumerable<Tuple<int, int>> aniItemTime, string fileName, ImageHandlerConfig config, GifEncoder encoder)
         {
             using var rec = new AnimationRecoder(this.GraphicsDevice);
             var cap = encoder.Compatibility;
 
             rec.Items.AddRange(aniItem);
+            if (this.CustomSaveEnabled)
+            {
+                foreach (var item in rec.Items.Where(item => !(item is OverlayAnimator)))
+                {
+                    item.Position = Point.Zero;
+                }
+            }
             rec.ItemTimes.AddRange(aniItemTime);
             int length = rec.GetMaxLength();
             int delay = Math.Max(cap.MinFrameDelay, config.MinDelay);
@@ -569,28 +613,7 @@ namespace WzComparerR2
             }
 
             // calc available canvas area
-            rec.ResetAll();
-            Rectangle bounds = Rectangle.Empty;
-            var delays = (IEnumerable<int>)timeline ?? Enumerable.Range(0, Math.Max(1, (int)Math.Ceiling((double)length / delay)))
-                .Select(index => Math.Min(delay, Math.Max(1, length - index * delay)));
-            foreach (int frameDelay in delays)
-            {
-                foreach (var item in rec.Items)
-                {
-                    var rect = item.Measure();
-                    if (!(item is OverlayAnimator))
-                    {
-                        rect.Offset(item.Position);
-                    }
-                    bounds = UnionVisibleBounds(bounds, rect);
-                }
-                rec.Update(TimeSpan.FromMilliseconds(frameDelay));
-            }
-            if (bounds.Width <= 0 || bounds.Height <= 0)
-            {
-                bounds = new Rectangle(0, 0, 1, 1);
-            }
-            rec.ResetAll();
+            Rectangle bounds = rec.MeasureBounds(delay, timeline);
 
             // customize clip/scale options
             AnimationClipOptions clipOptions = new AnimationClipOptions()
@@ -605,32 +628,7 @@ namespace WzComparerR2
                 OutputHeight = bounds.Height,
             };
 
-            if (showOptions)
-            {
-                var frmOptions = new FrmGifClipOptions()
-                {
-                    ClipOptions = clipOptions,
-                    ClipOptionsNew = clipOptions,
-                };
-                if (frmOptions.ShowDialog() == DialogResult.OK)
-                {
-                    var clipOptionsNew = frmOptions.ClipOptionsNew;
-                    clipOptions.StartTime = clipOptionsNew.StartTime ?? clipOptions.StartTime;
-                    clipOptions.StopTime = clipOptionsNew.StopTime ?? clipOptions.StopTime;
-
-                    clipOptions.Left = clipOptionsNew.Left ?? clipOptions.Left;
-                    clipOptions.Top = clipOptionsNew.Top ?? clipOptions.Top;
-                    clipOptions.Right = clipOptionsNew.Right ?? clipOptions.Right;
-                    clipOptions.Bottom = clipOptionsNew.Bottom ?? clipOptions.Bottom;
-
-                    clipOptions.OutputWidth = clipOptionsNew.OutputWidth ?? (clipOptions.Right - clipOptions.Left);
-                    clipOptions.OutputHeight = clipOptionsNew.OutputHeight ?? (clipOptions.Bottom - clipOptions.Top);
-                }
-                else
-                {
-                    return false;
-                }
-            }
+            clipOptions = this.ApplyCustomSaveOptions(clipOptions);
 
             // validate params
             bounds = new Rectangle(
@@ -644,7 +642,7 @@ namespace WzComparerR2
             var stopTime = clipOptions.StopTime.Value;
 
             if (bounds.Width <= 0 || bounds.Height <= 0
-                || targetSize.X <= 0 || targetSize.Y <= 0
+                || targetSize.X <= 0 || targetSize.Y <= 0 || (this.CustomSaveEnabled && (targetSize.X > 16384 || targetSize.Y > 16384))
                 || startTime < 0
                 || stopTime - startTime <= 0)
             {
@@ -905,6 +903,270 @@ namespace WzComparerR2
             return dialogResult == DialogResult.OK;
         }
 
+        internal void InvalidateSaveBounds()
+        {
+            this.saveBoundsDirty = true;
+        }
+
+        public AnimationClipOptions GetDefaultSaveOptions()
+        {
+            var config = ImageHandlerConfig.Default;
+            using var encoder = AnimateEncoderFactory.CreateEncoder(config);
+            var cap = encoder.Compatibility;
+            int delay = Math.Max(cap.MinFrameDelay, config.MinDelay);
+            string settings = $"{config.GifEncoder}:{encoder.GetType().FullName}:{delay}:{cap.MaxFrameDelay}:{cap.IsFixedFrameRate}";
+            if (this.saveBoundsDirty || this.saveBoundsSettings != settings || this.saveBoundsLength != this.MaxLength)
+            {
+                using var rec = new AnimationRecoder(this.GraphicsDevice);
+                foreach (var item in this.Items)
+                {
+                    var clone = (AnimationItem)item.Clone();
+                    clone.Position = Point.Zero;
+                    rec.Items.Add(clone);
+                }
+                rec.ItemTimes.AddRange(this.ItemTimes);
+                rec.GetMaxLength();
+                int[] timeline = !cap.IsFixedFrameRate && (rec.Items.Count <= 1 || rec.Items.Any(item => item is OverlayAnimator))
+                    ? rec.GetGifTimeLine(delay, cap.MaxFrameDelay)
+                    : null;
+                this.saveBounds = rec.MeasureBounds(delay, timeline);
+                this.saveBoundsSettings = settings;
+                this.saveBoundsLength = this.MaxLength;
+                this.saveBoundsDirty = false;
+            }
+            var bounds = this.saveBounds;
+            return new AnimationClipOptions
+            {
+                StartTime = 0,
+                StopTime = Math.Max(1, this.MaxLength),
+                Left = bounds.Left,
+                Top = bounds.Top,
+                Right = bounds.Right,
+                Bottom = bounds.Bottom,
+                OutputWidth = bounds.Width,
+                OutputHeight = bounds.Height,
+                OutputScale = 100
+            };
+        }
+
+        public void SetCustomSaveEnabled(bool enabled)
+        {
+            if (enabled && this.Items.Count == 0)
+            {
+                return;
+            }
+            this.SetCustomSaveOptions(enabled ? this.customSaveOptions ?? this.GetDefaultSaveOptions() : null);
+        }
+
+        public void SetCustomSaveOptions(AnimationClipOptions options)
+        {
+            if (options != null && (!options.Left.HasValue || !options.Top.HasValue || !options.Right.HasValue
+                || !options.Bottom.HasValue || options.Right <= options.Left || options.Bottom <= options.Top))
+            {
+                return;
+            }
+
+            this.clipDragHandle = -1;
+            this.isClipViewportDragging = false;
+            this.Capture = false;
+            this.customSaveOptions = options?.Clone();
+            this.Cursor = Cursors.Default;
+            this.UpdateClipOutputSize();
+            this.Invalidate();
+            this.CustomSaveOptionsChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void UpdateClipOutputSize()
+        {
+            var options = this.customSaveOptions;
+            if (options?.OutputScale is int scale)
+            {
+                options.OutputWidth = Math.Max(1, (int)Math.Min(int.MaxValue, Math.Round((options.Right.Value - (double)options.Left.Value) * scale / 100)));
+                options.OutputHeight = Math.Max(1, (int)Math.Min(int.MaxValue, Math.Round((options.Bottom.Value - (double)options.Top.Value) * scale / 100)));
+            }
+        }
+
+        private AnimationClipOptions ApplyCustomSaveOptions(AnimationClipOptions defaults)
+        {
+            var options = this.customSaveOptions;
+            if (options == null)
+            {
+                return defaults;
+            }
+
+            var result = options.Clone();
+            result.StartTime ??= defaults.StartTime;
+            result.StopTime ??= defaults.StopTime;
+            result.OutputWidth ??= result.Right - result.Left;
+            result.OutputHeight ??= result.Bottom - result.Top;
+            return result;
+        }
+        
+        private Rectangle GetClipScreenBounds()
+        {
+            var bounds = this.ClipBounds;
+            var offset = this.ClipScreenOffset;
+            return new Rectangle((int)Math.Round(bounds.Left * this.GlobalScale + offset.X), (int)Math.Round(bounds.Top * this.GlobalScale + offset.Y),
+                Math.Max(1, (int)Math.Round(bounds.Width * this.GlobalScale)), Math.Max(1, (int)Math.Round(bounds.Height * this.GlobalScale)));
+        }
+
+        private static Rectangle[] GetClipHandles(Rectangle bounds)
+        {
+            int centerX = bounds.Left + bounds.Width / 2;
+            int centerY = bounds.Top + bounds.Height / 2;
+            var points = new[] { new Point(bounds.Left, bounds.Top), new Point(centerX, bounds.Top), new Point(bounds.Right, bounds.Top),
+                new Point(bounds.Right, centerY), new Point(bounds.Right, bounds.Bottom), new Point(centerX, bounds.Bottom),
+                new Point(bounds.Left, bounds.Bottom), new Point(bounds.Left, centerY) };
+            return points.Select(p => new Rectangle(p.X - ClipHandleSize / 2, p.Y - ClipHandleSize / 2, ClipHandleSize, ClipHandleSize)).ToArray();
+        }
+
+        private int HitTestClip(int x, int y)
+        {
+            var bounds = this.GetClipScreenBounds();
+            var handles = GetClipHandles(bounds);
+            for (int index = 0; index < handles.Length; index++)
+            {
+                if (handles[index].Contains(x, y))
+                {
+                    return index;
+                }
+            }
+            const int margin = 4;
+            if (Math.Abs(y - bounds.Top) <= margin && x >= bounds.Left && x <= bounds.Right) return 1;
+            if (Math.Abs(x - bounds.Right) <= margin && y >= bounds.Top && y <= bounds.Bottom) return 3;
+            if (Math.Abs(y - bounds.Bottom) <= margin && x >= bounds.Left && x <= bounds.Right) return 5;
+            if (Math.Abs(x - bounds.Left) <= margin && y >= bounds.Top && y <= bounds.Bottom) return 7;
+            return bounds.Contains(x, y) ? 8 : -1;
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (this.CustomSaveEnabled && (e.Button == MouseButtons.Left || e.Button == MouseButtons.Right))
+            {
+                this.Focus();
+                if (e.Button == MouseButtons.Left)
+                {
+                    this.clipDragHandle = this.HitTestClip(e.X, e.Y);
+                    if (this.clipDragHandle < 0)
+                    {
+                        this.isClipViewportDragging = true;
+                        base.OnMouseDown(e);
+                        return;
+                    }
+                    this.clipDragBounds = this.ClipBounds;
+                    this.clipDragPoint = e.Location;
+                    this.Capture = this.clipDragHandle >= 0;
+                }
+                return;
+            }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (this.isClipViewportDragging)
+            {
+                this.Cursor = Cursors.SizeAll;
+                base.OnMouseMove(e);
+                return;
+            }
+            if (!this.CustomSaveEnabled)
+            {
+                base.OnMouseMove(e);
+                return;
+            }
+            int handle = this.clipDragHandle >= 0 ? this.clipDragHandle : this.HitTestClip(e.X, e.Y);
+            this.Cursor = handle == 8 ? Cursors.SizeAll : handle == 0 || handle == 4 ? Cursors.SizeNWSE
+                : handle == 2 || handle == 6 ? Cursors.SizeNESW : handle == 1 || handle == 5 ? Cursors.SizeNS
+                : handle == 3 || handle == 7 ? Cursors.SizeWE : Cursors.Default;
+            if (this.clipDragHandle < 0)
+            {
+                return;
+            }
+            int dx = (int)Math.Round((e.X - this.clipDragPoint.X) / this.GlobalScale);
+            int dy = (int)Math.Round((e.Y - this.clipDragPoint.Y) / this.GlobalScale);
+            var bounds = this.clipDragBounds;
+            int left = bounds.Left, top = bounds.Top, right = bounds.Right, bottom = bounds.Bottom;
+            if (handle == 8)
+            {
+                dx = Math.Max(-16384 - left, Math.Min(16384 - right, dx));
+                dy = Math.Max(-16384 - top, Math.Min(16384 - bottom, dy));
+                left += dx; right += dx; top += dy; bottom += dy;
+            }
+            else
+            {
+                if (handle == 0 || handle == 6 || handle == 7)
+                {
+                    left = Math.Max(-16384, Math.Min(right - 1, left + dx));
+                }
+                if (handle == 0 || handle == 1 || handle == 2)
+                {
+                    top = Math.Max(-16384, Math.Min(bottom - 1, top + dy));
+                }
+                if (handle == 2 || handle == 3 || handle == 4)
+                {
+                    right = Math.Min(16384, Math.Max(left + 1, right + dx));
+                }
+                if (handle == 4 || handle == 5 || handle == 6)
+                {
+                    bottom = Math.Min(16384, Math.Max(top + 1, bottom + dy));
+                }
+            }
+            this.customSaveOptions.Left = left; this.customSaveOptions.Top = top;
+            this.customSaveOptions.Right = right; this.customSaveOptions.Bottom = bottom;
+            this.UpdateClipOutputSize();
+            this.Invalidate();
+            this.CustomSaveOptionsChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (this.isClipViewportDragging && e.Button == MouseButtons.Left)
+            {
+                this.isClipViewportDragging = false;
+                base.OnMouseUp(e);
+                return;
+            }
+            if (this.CustomSaveEnabled && e.Button == MouseButtons.Left)
+            {
+                this.clipDragHandle = -1;
+                this.Capture = false;
+                return;
+            }
+            base.OnMouseUp(e);
+        }
+
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            if (!this.Capture)
+            {
+                this.clipDragHandle = -1;
+                this.isClipViewportDragging = false;
+            }
+            base.OnMouseCaptureChanged(e);
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            if (this.clipDragHandle < 0)
+            {
+                base.OnMouseWheel(e);
+            }
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape && this.clipDragHandle >= 0)
+            {
+                var bounds = this.clipDragBounds;
+                var options = this.CustomSaveOptions;
+                options.Left = bounds.Left; options.Top = bounds.Top; options.Right = bounds.Right; options.Bottom = bounds.Bottom;
+                this.SetCustomSaveOptions(options);
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         public override AnimationItem GetItemAt(int x, int y)
         {
             //固定获取当前显示的物件 无论鼠标在哪
@@ -957,6 +1219,7 @@ namespace WzComparerR2
         protected override void Draw()
         {
             base.Draw();
+            this.DrawCustomSaveClip();
 
             if (this.ShowInfo && this.XnaFont != null)
             {
@@ -965,6 +1228,39 @@ namespace WzComparerR2
                 sprite.DrawStringEx(this.XnaFont, this.sbInfo, Vector2.Zero, Color.Black);
                 sprite.End();
             }
+        }
+
+        private void DrawCustomSaveClip()
+        {
+            if (!this.CustomSaveEnabled)
+            {
+                return;
+            }
+
+            var bounds = this.GetClipScreenBounds();
+            var area = new Rectangle(this.Padding.Left, this.Padding.Top,
+                Math.Max(0, this.ClientSize.Width - this.Padding.Horizontal), Math.Max(0, this.ClientSize.Height - this.Padding.Vertical));
+            var inside = Rectangle.Intersect(bounds, area);
+            var shade = new Color(0, 0, 0, 85);
+            this.sprite.Begin(rasterizerState: Microsoft.Xna.Framework.Graphics.RasterizerState.CullNone);
+            if (inside.Width <= 0 || inside.Height <= 0)
+            {
+                this.sprite.FillRectangle(area, shade);
+            }
+            else
+            {
+                this.sprite.FillRectangle(new Rectangle(area.Left, area.Top, area.Width, inside.Top - area.Top), shade);
+                this.sprite.FillRectangle(new Rectangle(area.Left, inside.Bottom, area.Width, area.Bottom - inside.Bottom), shade);
+                this.sprite.FillRectangle(new Rectangle(area.Left, inside.Top, inside.Left - area.Left, inside.Height), shade);
+                this.sprite.FillRectangle(new Rectangle(inside.Right, inside.Top, area.Right - inside.Right, inside.Height), shade);
+            }
+            this.sprite.DrawRectangle(bounds, Color.DeepSkyBlue);
+            foreach (var handle in GetClipHandles(bounds))
+            {
+                this.sprite.FillRectangle(handle, Color.White);
+                this.sprite.DrawRectangle(handle, Color.DeepSkyBlue);
+            }
+            this.sprite.End();
         }
 
         protected override void OnItemDragSave(AnimationItemEventArgs e)
@@ -1144,6 +1440,8 @@ namespace WzComparerR2
 
         public void DisposeItemList()
         {
+            this.InvalidateSaveBounds();
+            this.SetCustomSaveOptions(null);
             this.SelectedOverlayLayer = null;
             if (this.Items.Count > 0)
             {

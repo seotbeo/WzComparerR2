@@ -290,7 +290,11 @@ namespace WzComparerR2
                 || e.PropertyName == nameof(OverlayLayerSettings.ScaleStart)
                 || e.PropertyName == nameof(OverlayLayerSettings.ScaleEnd)
                 || e.PropertyName == nameof(OverlayLayerSettings.FullScale);
-            this.preview.RefreshOverlayLayers(updatePlayback: updatePlayback, changedLayer: this.settings.SelectedSettings?.Layer);
+            bool invalidateSaveBounds = e.PropertyName != nameof(OverlayLayerSettings.Tint)
+                && e.PropertyName != nameof(OverlayLayerSettings.Masking)
+                && e.PropertyName != nameof(OverlayLayerSettings.MaskOutside)
+                && e.PropertyName != nameof(OverlayLayerSettings.OutlineStyle);
+            this.preview.RefreshOverlayLayers(updatePlayback: updatePlayback, changedLayer: this.settings.SelectedSettings?.Layer, invalidateSaveBounds: invalidateSaveBounds);
         }
 
         private void OnLayersChanged(object sender, EventArgs e) => this.RefreshLayers();

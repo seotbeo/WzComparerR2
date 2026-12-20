@@ -68,8 +68,12 @@ namespace WzComparerR2
             return layer;
         }
 
-        public void RefreshOverlayLayers(bool adjustPosition = false, bool updatePlayback = true, OverlayAnimator changedLayer = null)
+        public void RefreshOverlayLayers(bool adjustPosition = false, bool updatePlayback = true, OverlayAnimator changedLayer = null, bool invalidateSaveBounds = true)
         {
+            if (invalidateSaveBounds)
+            {
+                this.InvalidateSaveBounds();
+            }
             if (updatePlayback)
             {
                 int time = this.CurrentTime;
@@ -216,7 +220,7 @@ namespace WzComparerR2
                 this.Items.Insert(target, layer);
                 this.ItemTimes.RemoveAt(index);
                 this.ItemTimes.Insert(target, time);
-                this.RefreshOverlayLayers(updatePlayback: false);
+                this.RefreshOverlayLayers(updatePlayback: false, invalidateSaveBounds: false);
             }
         }
 

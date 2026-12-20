@@ -2136,6 +2136,8 @@
             this.itemContainerPB1.Name = "itemContainerPB1";
             this.itemContainerPB1.SubItems.AddRange(new DevComponents.DotNetBar.BaseItem[] {
             this.colorPickerPicBoxBgColor,
+            this.buttonCaptureAni,
+            this.buttonItemSaveWithOptions,
             this.buttonItemPBGB2,
             this.buttonItemPBGB1,
             this.buttonItemPBPlay,
@@ -2268,9 +2270,7 @@
             this.itemContainer27.Name = "itemContainer27";
             this.itemContainer27.SubItems.AddRange(new DevComponents.DotNetBar.BaseItem[] {
             this.buttonItemAutoSave,
-            this.buttonItemAutoSaveFolder,
-            this.buttonItemSaveWithOptions,
-            this.buttonCaptureAni});
+            this.buttonItemAutoSaveFolder});
             // 
             // 
             // 
@@ -2309,12 +2309,27 @@
             // 
             this.buttonItemSaveWithOptions.Name = "buttonItemSaveWithOptions";
             this.buttonItemSaveWithOptions.Text = "사용자 지정 저장";
+            this.buttonItemSaveWithOptions.Tooltip = "사용자 지정 저장";
+            this.buttonItemSaveWithOptions.AutoCheckOnClick = true;
+            this.buttonItemSaveWithOptions.Symbol = "58409";
+            this.buttonItemSaveWithOptions.SymbolSet = DevComponents.DotNetBar.eSymbolSet.Material;
+            this.buttonItemSaveWithOptions.SymbolSize = 12F;
+            this.buttonItemSaveWithOptions.ButtonStyle = DevComponents.DotNetBar.eButtonStyle.Default;
+            this.buttonItemSaveWithOptions.ImagePaddingHorizontal = 6;
+            this.buttonItemSaveWithOptions.ImagePaddingVertical = 0;
             this.buttonItemSaveWithOptions.Click += new System.EventHandler(this.buttonItemSaveWithOptions_Click);
             // 
             // buttonCaptureAni
             // 
             this.buttonCaptureAni.Name = "buttonCaptureAni";
             this.buttonCaptureAni.Text = "애니메이션 캡쳐";
+            this.buttonCaptureAni.Tooltip = "애니메이션 캡쳐";
+            this.buttonCaptureAni.Symbol = "58386";
+            this.buttonCaptureAni.SymbolSet = DevComponents.DotNetBar.eSymbolSet.Material;
+            this.buttonCaptureAni.SymbolSize = 12F;
+            this.buttonCaptureAni.ButtonStyle = DevComponents.DotNetBar.eButtonStyle.Default;
+            this.buttonCaptureAni.ImagePaddingHorizontal = 6;
+            this.buttonCaptureAni.ImagePaddingVertical = 0;
             this.buttonCaptureAni.Click += new System.EventHandler(this.buttonCaptureAni_Click);
             // 
             // buttonItemGif

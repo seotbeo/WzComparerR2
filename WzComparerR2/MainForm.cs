@@ -41,6 +41,7 @@ namespace WzComparerR2
             InitializeComponent();
             this.InitializeWzQueryControl();
             this.InitializePictureBoxTimeline();
+            this.InitializeSaveOptions();
             this.overlayWindow = this.InitializeOverlayControl();
 #if NET6_0_OR_GREATER
             // https://learn.microsoft.com/en-us/dotnet/core/compatibility/fx-core#controldefaultfont-changed-to-segoe-ui-9pt
@@ -82,6 +83,34 @@ namespace WzComparerR2
             this.RedirectToNode(wzNode);
         }
 
+        private void InitializeSaveOptions()
+        {
+            var settings = new DevComponents.DotNetBar.ButtonItem
+            {
+                Text = "설정",
+                Name = "buttonItemEditSaveOptions"
+            };
+            settings.Click += (sender, e) => this.ShowSaveOptions();
+            this.buttonItemSaveWithOptions.SubItems.Add(settings);
+            this.pictureBoxEx1.CustomSaveOptionsChanged += (sender, e) =>
+            {
+                this.buttonItemSaveWithOptions.Checked = this.pictureBoxEx1.CustomSaveEnabled;
+                if (this.saveOptionsForm == null || this.saveOptionsForm.IsDisposed)
+                {
+                    return;
+                }
+
+                if (!this.pictureBoxEx1.CustomSaveEnabled)
+                {
+                    this.saveOptionsForm.Close();
+                }
+                else if (!this._updatingSaveOptions)
+                {
+                    this.saveOptionsForm.SetOptions(null, this.pictureBoxEx1.CustomSaveOptions);
+                }
+            };
+        }
+
         private OverlayEditorToolWindow InitializeOverlayControl()
         {
             var overlayEditor = new OverlayEditorControl(this.pictureBoxEx1, () => this.buttonHitboxOverlay_Click(this, EventArgs.Empty));
@@ -109,6 +138,7 @@ namespace WzComparerR2
         bool _seekingPictureBoxTimeline;
         bool _resumePictureBoxTimeline;
         bool _resizingPictureBoxTimeline;
+        bool _updatingSaveOptions;
 
         //soundPlayer
         BassSoundPlayer soundPlayer;
@@ -125,7 +155,8 @@ namespace WzComparerR2
         //compare
         Thread compareThread;
 
-        private readonly OverlayEditorToolWindow overlayWindow;
+        FrmGifClipOptions saveOptionsForm;
+        readonly OverlayEditorToolWindow overlayWindow;
 
         private void initFields()
         {
@@ -690,12 +721,13 @@ namespace WzComparerR2
 
         private void buttonItemSaveImage_Click(object sender, EventArgs e)
         {
-            this.OnSaveImage(false);
+            this.OnSaveImage();
         }
 
         private void buttonItemSaveWithOptions_Click(object sender, EventArgs e)
         {
-            this.OnSaveImage(true);
+            this.pictureBoxEx1.SetCustomSaveEnabled(this.buttonItemSaveWithOptions.Checked);
+            this.buttonItemSaveWithOptions.Checked = this.pictureBoxEx1.CustomSaveEnabled;
         }
 
         private Node handleUol(Node currentNode, string uolString)
@@ -1021,7 +1053,7 @@ namespace WzComparerR2
 
             var clonedAniItem = this.pictureBoxEx1.Items.Select(aniItem => (AnimationItem)aniItem.Clone());
             var aniItemTime = this.pictureBoxEx1.ItemTimes;
-            FrameAnimationData frameData = this.pictureBoxEx1.CaptureAnimation(clonedAniItem, aniItemTime, options.CaptureTime);
+            FrameAnimationData frameData = this.pictureBoxEx1.CaptureAnimation(clonedAniItem, aniItemTime, options.CaptureTime, applyCustomSaveOptions: true);
 
             if (frameData != null && frameData.Frames.Count == 1)
             {
@@ -1215,7 +1247,36 @@ namespace WzComparerR2
             }
         }
 
-        private void OnSaveImage(bool options)
+        private void ShowSaveOptions()
+        {
+            this.pictureBoxEx1.SetCustomSaveEnabled(true);
+            if (!this.pictureBoxEx1.CustomSaveEnabled)
+            {
+                return;
+            }
+            if (this.saveOptionsForm != null && !this.saveOptionsForm.IsDisposed)
+            {
+                this.saveOptionsForm.Activate();
+                return;
+            }
+            this.saveOptionsForm = new FrmGifClipOptions();
+            this.saveOptionsForm.SetOptions(this.pictureBoxEx1.GetDefaultSaveOptions(), this.pictureBoxEx1.CustomSaveOptions);
+            this.saveOptionsForm.OptionsChanged += (sender, e) =>
+            {
+                this._updatingSaveOptions = true;
+                try
+                {
+                    this.pictureBoxEx1.SetCustomSaveOptions(this.saveOptionsForm.ClipOptionsNew);
+                }
+                finally
+                {
+                    this._updatingSaveOptions = false;
+                }
+            };
+            this.saveOptionsForm.Show(this);
+        }
+
+        private void OnSaveImage()
         {
             if (this.pictureBoxEx1.Items.Count <= 0)
             {
@@ -1229,7 +1290,7 @@ namespace WzComparerR2
                 var visibleLayers = aniItem.OfType<OverlayAnimator>().Where(layer => layer.IsVisible).ToArray();
                 if (visibleLayers.Length == 1 && IsStaticOverlayImage(visibleLayers[0]))
                 {
-                    this.OnSaveAnimationPngFile(visibleLayers[0], options);
+                    this.OnSaveAnimationPngFile(visibleLayers[0]);
                     return;
                 }
             }
@@ -1238,17 +1299,24 @@ namespace WzComparerR2
                 && frameData.Frames[0].A0 == 255 && frameData.Frames[0].A1 == 255 && (frameData.Frames[0].Delay == 0 || pictureBoxEx1.ShowOverlayAni))
             {
                 // save still picture as png
-                this.OnSavePngFile(frameData.Frames[0]);
+                if (this.pictureBoxEx1.CustomSaveEnabled)
+                {
+                    this.OnSaveAnimationPngFile(aniItem[0]);
+                }
+                else
+                {
+                    this.OnSavePngFile(frameData.Frames[0]);
+                }
             }
             else if (aniItem.Count == 1 && 
                 aniItem[0] is ISpineAnimator && aniItem[0].Length <= 0)
             {
-                this.OnSaveAnimationPngFile(aniItem[0], options);
+                this.OnSaveAnimationPngFile(aniItem[0]);
             }
             else
             {
                 // save as gif/apng
-                this.OnSaveGifFile(aniItem, aniItemTime, options);
+                this.OnSaveGifFile(aniItem, aniItemTime);
             }
         }
 
@@ -1382,7 +1450,7 @@ namespace WzComparerR2
 
         }
 
-        private void OnSaveAnimationPngFile(AnimationItem aniItem, bool options)
+        private void OnSaveAnimationPngFile(AnimationItem aniItem)
         {
             var config = ImageHandlerConfig.Default;
             string aniName = this.pictureBoxEx1.ShowOverlayAni ? null : this.cmbItemAniNames.SelectedItem as string;
@@ -1408,7 +1476,7 @@ namespace WzComparerR2
             }
 
             var clonedAniItem = (AnimationItem)aniItem.Clone();
-            if (this.pictureBoxEx1.SaveAsPng(clonedAniItem, pngFileName, config, options))
+            if (this.pictureBoxEx1.SaveAsPng(clonedAniItem, pngFileName, config))
             {
                 labelItemStatus.Text = "그림 저장 완료: " + pngFileName;
             }
@@ -1418,7 +1486,7 @@ namespace WzComparerR2
             }
         }
         
-        private void OnSaveGifFile(IEnumerable<AnimationItem> aniItem, IEnumerable<Tuple<int, int>> aniItemTime, bool options)
+        private void OnSaveGifFile(IEnumerable<AnimationItem> aniItem, IEnumerable<Tuple<int, int>> aniItemTime)
         {
             var config = ImageHandlerConfig.Default;
             using var encoder = AnimateEncoderFactory.CreateEncoder(config);
@@ -1457,7 +1525,7 @@ namespace WzComparerR2
             }
 
             var clonedAniItem = aniItem.Select(aniItem => (AnimationItem)aniItem.Clone());
-            if (this.pictureBoxEx1.SaveAsGif(clonedAniItem, aniItemTime, aniFileName, config, encoder, options))
+            if (this.pictureBoxEx1.SaveAsGif(clonedAniItem, aniItemTime, aniFileName, config, encoder))
             {
                 labelItemStatus.Text = "그림 저장 완료: " + aniFileName;
             }

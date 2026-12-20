@@ -403,8 +403,8 @@ namespace WzComparerR2.Controls
                 if (this.mouseDragContext.LayerMove && item is OverlayAnimator layer)
                 {
                     float scale = this.GlobalScale;
-                    layer.Options.PosX = Math.Max(-100000, Math.Min(100000, (int)Math.Round((e.X - this.mouseDragContext.MouseDownPoint.X) / scale) + startPosition.X));
-                    layer.Options.PosY = Math.Max(-100000, Math.Min(100000, (int)Math.Round((e.Y - this.mouseDragContext.MouseDownPoint.Y) / scale) + startPosition.Y));
+                    layer.Options.PosX = Math.Max(-16384, Math.Min(16384, (int)Math.Round((e.X - this.mouseDragContext.MouseDownPoint.X) / scale) + startPosition.X));
+                    layer.Options.PosY = Math.Max(-16384, Math.Min(16384, (int)Math.Round((e.Y - this.mouseDragContext.MouseDownPoint.Y) / scale) + startPosition.Y));
                 }
                 else
                 {

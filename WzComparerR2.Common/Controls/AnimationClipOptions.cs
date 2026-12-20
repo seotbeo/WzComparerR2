@@ -18,5 +18,8 @@ namespace WzComparerR2.Controls
 
         public int? OutputWidth { get; set; }
         public int? OutputHeight { get; set; }
+        public int? OutputScale { get; set; }
+
+        public AnimationClipOptions Clone() => (AnimationClipOptions)this.MemberwiseClone();
     }
 }

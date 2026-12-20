@@ -376,7 +376,7 @@ namespace WzComparerR2
                     return new OverlayNumberRule(0, Math.Max(0, (this.Layer.Frames?.Count ?? 1) - 1), 1);
                 case nameof(X):
                 case nameof(Y):
-                    return new OverlayNumberRule(-100000, 100000, 1);
+                    return new OverlayNumberRule(-16384, 16384, 1);
                 case nameof(Scale):
                 case nameof(ScaleDst):
                     return new OverlayNumberRule(0, 1000, 1);
@@ -388,6 +388,7 @@ namespace WzComparerR2
                     return new OverlayNumberRule(-100000, 100000, 1);
                 case nameof(GoX):
                 case nameof(GoY):
+                    return new OverlayNumberRule(0, 16384, 1);
                 case nameof(RotationAmount):
                     return new OverlayNumberRule(0, 100000, 1);
                 case nameof(Alpha):
