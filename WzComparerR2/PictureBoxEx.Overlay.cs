@@ -227,7 +227,7 @@ namespace WzComparerR2
         public bool CanMergeOverlayDown(OverlayAnimator layer)
         {
             int index = this.Items.IndexOf(layer);
-            return index > 0 && !layer.IsSpine && layer.Options.MaskingType == OverlayMaskingType.None
+            return index > 0 && !layer.IsSpine
                 && this.Items[index - 1] is OverlayAnimator below && !below.IsSpine && below.Options.MaskingType == OverlayMaskingType.None;
         }
 
@@ -245,27 +245,34 @@ namespace WzComparerR2
             var bindings = this.GraphicsDevice.GetRenderTargets();
             try
             {
-                lowerData = this.BakeOverlayLayer(below);
-                upperData = this.BakeOverlayLayer(layer);
-
                 int start = Math.Min(below.Options.AniOffset, layer.Options.AniOffset);
-                int lowerOffset = below.Options.AniOffset - start;
-                int upperOffset = layer.Options.AniOffset - start;
-                if (lowerOffset > 0)
+                if (layer.Options.MaskingType != OverlayMaskingType.None)
                 {
-                    lowerData.Frames.Insert(0, new Frame(null, Point.Zero, 0, lowerOffset, true));
+                    merged = FrameAnimationData.MergeMaskedAnimationData(below, layer, this.GraphicsDevice);
                 }
-                if (upperOffset > 0)
+                else
                 {
-                    upperData.Frames.Insert(0, new Frame(null, Point.Zero, 0, upperOffset, true));
-                }
+                    lowerData = this.BakeOverlayLayer(below);
+                    upperData = this.BakeOverlayLayer(layer);
 
-                var options = new OverlayOptions
-                {
-                    Color = Color.White,
-                    Alpha = 100
-                };
-                merged = FrameAnimationData.MergeAnimationData(lowerData, upperData, this.GraphicsDevice, 0, 0, 0, 0, upperData.Frames.Count - 1, options);
+                    int lowerOffset = below.Options.AniOffset - start;
+                    int upperOffset = layer.Options.AniOffset - start;
+                    if (lowerOffset > 0)
+                    {
+                        lowerData.Frames.Insert(0, new Frame(null, Point.Zero, 0, lowerOffset, true));
+                    }
+                    if (upperOffset > 0)
+                    {
+                        upperData.Frames.Insert(0, new Frame(null, Point.Zero, 0, upperOffset, true));
+                    }
+
+                    var options = new OverlayOptions
+                    {
+                        Color = Color.White,
+                        Alpha = 100
+                    };
+                    merged = FrameAnimationData.MergeAnimationData(lowerData, upperData, this.GraphicsDevice, 0, 0, 0, 0, upperData.Frames.Count - 1, options);
+                }
                 var result = new OverlayAnimator(new FrameAnimator(merged), string.Empty, below.Name + "+" + layer.Name,
                     new OverlayOptions
                     {

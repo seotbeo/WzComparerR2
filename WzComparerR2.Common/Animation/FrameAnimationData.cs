@@ -295,6 +295,50 @@ namespace WzComparerR2.Animation
             }
         }
 
+        public static FrameAnimationData MergeMaskedAnimationData(OverlayAnimator below, OverlayAnimator mask, GraphicsDevice graphicsDevice)
+        {
+            var lower = (OverlayAnimator)below.Clone();
+            var upper = (OverlayAnimator)mask.Clone();
+            lower.Position = Point.Zero;
+            upper.Position = Point.Zero;
+            int start = Math.Min(below.Options.AniOffset, mask.Options.AniOffset);
+            int lowerStart = below.Options.AniOffset - start;
+            int upperStart = mask.Options.AniOffset - start;
+            var bindings = graphicsDevice.GetRenderTargets();
+            var result = new FrameAnimationData();
+            try
+            {
+                using var rec = new AnimationRecoder(graphicsDevice);
+                rec.Items.Add(lower);
+                rec.ItemTimes.Add(Tuple.Create(lowerStart, lowerStart + lower.Length));
+                rec.Items.Add(upper);
+                rec.ItemTimes.Add(Tuple.Create(upperStart, upperStart + upper.Length));
+                rec.GetMaxLength();
+                var delays = rec.GetGifTimeLine(30);
+                var bounds = rec.MeasureBounds(30, delays);
+                rec.Begin(bounds);
+                foreach (int delay in delays)
+                {
+                    rec.Draw();
+                    result.Frames.Add(new Frame(rec.GetPngTexture(), new Point(-bounds.Left, -bounds.Top), 0, delay, true));
+                    rec.Update(TimeSpan.FromMilliseconds(delay));
+                }
+                return result;
+            }
+            catch
+            {
+                foreach (var texture in result.Frames.Select(frame => frame.Texture).Where(texture => texture != null).Distinct())
+                {
+                    texture.Dispose();
+                }
+                throw;
+            }
+            finally
+            {
+                graphicsDevice.SetRenderTargets(bindings);
+            }
+        }
+
         public static FrameAnimationData MergeAnimationData(FrameAnimationData baseData, FrameAnimationData addData, GraphicsDevice graphicsDevice,
             int delayOffset, int moveX, int moveY, int frameStart, int frameEnd, OverlayOptions options)
         {
