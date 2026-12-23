@@ -1044,19 +1044,20 @@ namespace WzComparerR2
             if (this.CustomSaveEnabled && (e.Button == MouseButtons.Left || e.Button == MouseButtons.Right))
             {
                 this.Focus();
-                if (e.Button == MouseButtons.Left)
+                int handle = e.Button == MouseButtons.Right ? 8 : this.HitTestClip(e.X, e.Y);
+                this.clipDragHandle = handle;
+                if (e.Button == MouseButtons.Left && (handle < 0 || handle == 8))
                 {
-                    this.clipDragHandle = this.HitTestClip(e.X, e.Y);
-                    if (this.clipDragHandle < 0)
-                    {
-                        this.isClipViewportDragging = true;
-                        base.OnMouseDown(e);
-                        return;
-                    }
-                    this.clipDragBounds = this.ClipBounds;
-                    this.clipDragPoint = e.Location;
-                    this.Capture = this.clipDragHandle >= 0;
+                    this.clipDragHandle = -1;
+                    this.isClipViewportDragging = true;
+                    this.Cursor = Cursors.Default;
+                    base.OnMouseDown(e);
+                    return;
                 }
+                this.clipDragBounds = this.ClipBounds;
+                this.clipDragPoint = e.Location;
+                this.Cursor = handle == 8 ? Cursors.SizeAll : this.Cursor;
+                this.Capture = this.clipDragHandle >= 0;
                 return;
             }
             base.OnMouseDown(e);
@@ -1066,7 +1067,7 @@ namespace WzComparerR2
         {
             if (this.isClipViewportDragging)
             {
-                this.Cursor = Cursors.SizeAll;
+                this.Cursor = Cursors.Default;
                 base.OnMouseMove(e);
                 return;
             }
@@ -1076,7 +1077,7 @@ namespace WzComparerR2
                 return;
             }
             int handle = this.clipDragHandle >= 0 ? this.clipDragHandle : this.HitTestClip(e.X, e.Y);
-            this.Cursor = handle == 8 ? Cursors.SizeAll : handle == 0 || handle == 4 ? Cursors.SizeNWSE
+            this.Cursor = this.clipDragHandle == 8 ? Cursors.SizeAll : handle == 0 || handle == 4 ? Cursors.SizeNWSE
                 : handle == 2 || handle == 6 ? Cursors.SizeNESW : handle == 1 || handle == 5 ? Cursors.SizeNS
                 : handle == 3 || handle == 7 ? Cursors.SizeWE : Cursors.Default;
             if (this.clipDragHandle < 0)
@@ -1127,7 +1128,7 @@ namespace WzComparerR2
                 base.OnMouseUp(e);
                 return;
             }
-            if (this.CustomSaveEnabled && e.Button == MouseButtons.Left)
+            if (this.CustomSaveEnabled && (e.Button == MouseButtons.Left || e.Button == MouseButtons.Right))
             {
                 this.clipDragHandle = -1;
                 this.Capture = false;
@@ -1142,6 +1143,7 @@ namespace WzComparerR2
             {
                 this.clipDragHandle = -1;
                 this.isClipViewportDragging = false;
+                this.Cursor = Cursors.Default;
             }
             base.OnMouseCaptureChanged(e);
         }
