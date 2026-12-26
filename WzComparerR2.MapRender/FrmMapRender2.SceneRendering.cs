@@ -556,7 +556,7 @@ namespace WzComparerR2.MapRender
                             if (nearestFoothold != null)
                             {
                                 var snapY = this.mapData?.FootholdManager.GetYOnFoothold(nearestFoothold, item.X) ?? item.Y;
-                                item.SnapY = snapY;
+                                item.SnapY = (int)snapY;
                             }
                             else item.SnapY = null;
                         }

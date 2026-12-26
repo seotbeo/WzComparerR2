@@ -87,19 +87,19 @@ namespace WzComparerR2.MapRender
             var fh = group.Footholds.FirstOrDefault(fh => fh.X1 <= x && fh.X2 >= x);
             if (fh != null)
             {
-                y = GetYOnFoothold(fh, x);
+                y = (int)GetYOnFoothold(fh, x);
                 return true;
             }
             return false;
         }
 
-        public int GetYOnFoothold(FootholdItem fh, float x)
+        public float GetYOnFoothold(FootholdItem fh, float x)
         {
             if (!fh.Vertical)
             {
                 float dx = fh.X2 - fh.X1;
                 float t = (x - fh.X1) / dx;
-                return (int)(fh.Y1 + (fh.Y2 - fh.Y1) * t);
+                return fh.Y1 + (fh.Y2 - fh.Y1) * t;
             }
             return Math.Min(fh.Y1, fh.Y2);
         }
@@ -109,8 +109,8 @@ namespace WzComparerR2.MapRender
             FootholdItem selectedBelow = null;
             FootholdItem selectedUpper = null;
             FootholdItem finalSelected = null;
-            var belowY = int.MaxValue;
-            var upperY = int.MinValue;
+            var belowY = float.MaxValue;
+            var upperY = float.MinValue;
             foreach (var group in this.AllFootholdGroups.Where(g => x >= g.GroupArea.Left && x <= g.GroupArea.Right))
             {
                 foreach (var fh in group.Footholds.Where(fh => !fh.IsWall && x >= fh.FootholdArea.Left && x <= fh.FootholdArea.Right).Select(fh =>
@@ -135,8 +135,8 @@ namespace WzComparerR2.MapRender
                 }
             }
 
-            var distanceBelow = selectedBelow != null ? belowY - y : int.MaxValue;
-            var distanceUpper = selectedUpper != null ? y - upperY : int.MaxValue;
+            var distanceBelow = selectedBelow != null ? belowY - y : float.MaxValue;
+            var distanceUpper = selectedUpper != null ? y - upperY : float.MaxValue;
             var nearestDistance = Math.Min(distanceBelow, distanceUpper);
             if (nearestDistance <= threshold)
             {

@@ -164,7 +164,7 @@ namespace WzComparerR2.MapRender
         private bool hasPatternMotion;
 
         private int finalSpeed => this.flying ? this.flySpeed : (this.chasing ? this.chaseSpeed : this.speed);
-        private int jumpTriggerDistance => (int)(Math.Abs(this.hSpeed) * 0.28f);
+        private float jumpTriggerDistance => Math.Abs(this.hSpeed) * 0.28f;
         private bool isRegenMotion => this.bState == BaseState.Regen;
         private bool isHitMotion => this.bState == BaseState.Hit;
         private bool isDieMotion => this.bState == BaseState.Died;
@@ -1177,8 +1177,8 @@ namespace WzComparerR2.MapRender
         {
             FootholdItem selectedBelow = null;
             FootholdItem selectedUpper = null;
-            var belowY = int.MaxValue;
-            var upperY = int.MinValue;
+            var belowY = float.MaxValue;
+            var upperY = float.MinValue;
             foreach (var group in FHManager.AllFootholdGroups.Where(g => pos.X >= g.GroupArea.Left && pos.X <= g.GroupArea.Right))
             {
                 foreach (var fh in group.Footholds.Where(fh => pos.X >= fh.FootholdArea.Left && pos.X <= fh.FootholdArea.Right && !fh.IsWall && !IsExcludedJumpEndpoint(fh, pos.X)).Select(fh =>
@@ -1214,7 +1214,7 @@ namespace WzComparerR2.MapRender
         private FootholdItem VRayCastingTestInCurGroup(Vector2 pos, int groupID)
         {
             FootholdItem selectedBelow = null;
-            var belowY = int.MaxValue;
+            var belowY = float.MaxValue;
             var group = FHManager.GetGroupByIndex(groupID);
             if (group == null)
             {
@@ -1490,14 +1490,14 @@ namespace WzComparerR2.MapRender
         /// <param name="x"></param>
         /// <param name="y"></param>
         /// <returns></returns>
-        private int GetRelYOnFoothold(float x, float y)
+        private float GetRelYOnFoothold(float x, float y)
         {
             var fh = this.curFoothold;
             if (fh != null && !fh.Vertical)
             {
-                return (int)(FHManager.GetYOnFoothold(fh, x) - y);
+                return FHManager.GetYOnFoothold(fh, x) - y;
             }
-            return int.MaxValue;
+            return float.MaxValue;
         }
 
         private void DecideJump(Vector2 pos)
@@ -1509,7 +1509,7 @@ namespace WzComparerR2.MapRender
                 return;
             }
             bool canJump = false;
-            int x = (int)pos.X;
+            float x = pos.X;
             int dir = Math.Sign(this.hSpeed);
             var fh = this.curFoothold;
             if ((x >= this.minMovePosX || dir > 0) &&
@@ -1570,7 +1570,7 @@ namespace WzComparerR2.MapRender
             }
         }
 
-        public bool HasPossibleFoothold(Vector2 pos, int dir, int limitX, int minLimitY, int maxLimitY, float horizontalSpeed, float startVSpeed = 0f, bool sameGroup = false, FootholdItem ignoredFoothold = null)
+        public bool HasPossibleFoothold(Vector2 pos, int dir, float limitX, int minLimitY, int maxLimitY, float horizontalSpeed, float startVSpeed = 0f, bool sameGroup = false, FootholdItem ignoredFoothold = null)
         {
             if (limitX == 0 || maxLimitY - minLimitY == 0) return false;
 
@@ -1899,8 +1899,8 @@ namespace WzComparerR2.MapRender
         {
             FootholdItem selectedBelow = null;
             FootholdItem selectedUpper = null;
-            var belowY = int.MaxValue;
-            var upperY = int.MinValue;
+            var belowY = float.MaxValue;
+            var upperY = float.MinValue;
             foreach (var group in FHManager.AllFootholdGroups.Where(g => pos.X >= g.GroupArea.Left && pos.X <= g.GroupArea.Right))
             {
                 foreach (var fh in group.Footholds.Where(fh => !fh.IsWall && pos.X >= fh.FootholdArea.Left && pos.X <= fh.FootholdArea.Right).Select(fh =>
