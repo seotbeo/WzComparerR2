@@ -1584,7 +1584,14 @@ namespace WzComparerR2.CharaSimControl
                 thirdLineNeeded = false;
 
                 g.DrawImage(Resource.UIToolTipNew_img_Item_Equip_textIcon_soulWeapon_normal, 15, picH - 2);
-                TextRenderer.DrawText(g, "소울 : 소울 웨폰으로 변환 필요", GearGraphics.EquipMDMoris9Font, new Point(29, picH), Color.White, TextFormatFlags.NoPadding);
+                if (Gear.Props.TryGetValue(GearPropType.notSoul, out value) && value > 0)
+                {
+                    TextRenderer.DrawText(g, "소울 : 소울 부여 불가", GearGraphics.EquipMDMoris9Font, new Point(29, picH), Color.White, TextFormatFlags.NoPadding);
+                }
+                else
+                {
+                    TextRenderer.DrawText(g, "소울 : 소울 웨폰으로 변환 필요", GearGraphics.EquipMDMoris9Font, new Point(29, picH), Color.White, TextFormatFlags.NoPadding);
+                }
                 picH += 20;
             }
 
