@@ -430,17 +430,6 @@ namespace WzComparerR2.MapRender
                     }
                 }
 
-                //直接绑定foothold
-                ContainerNode<FootholdItem> fhNode;
-                if (item.Fh != 0 && (fhNode = FindFootholdByID(item.Fh)) != null)
-                {
-                    fhNode.Slots.Add(item);
-                }
-                else
-                {
-                    Scene.Fly.Sky.Slots.Add(item);
-                }
-
                 // init controller
                 item.Controller = new BehaviorController(item, FootholdManager, movementEnabled: this.EnableMobMovement)
                 {
@@ -449,6 +438,17 @@ namespace WzComparerR2.MapRender
                 };
                 item.Controller.InitRandom(this.random);
                 if (!hs.Add(item.Controller.ID)) item.Controller.PlayRegenSound = false; // 소리 테러 방지
+
+                //直接绑定foothold
+                var fhNode = FindFootholdByID(item.Controller.CurLayerFoothold);
+                if (fhNode != null)
+                {
+                    fhNode.Slots.Add(item);
+                }
+                else
+                {
+                    Scene.Fly.Sky.Slots.Add(item);
+                }
             }
         }
 

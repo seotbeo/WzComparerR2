@@ -669,6 +669,11 @@ namespace WzComparerR2.MapRender
                 }
                 else // 이어진 발판 내 이동
                 {
+                    if (curfh != null && nextFH != null && curfh.SlopeNormalFactor > 0f)
+                    {
+                        float tangentSpeed = this.hSpeed / curfh.SlopeNormalFactor;
+                        this.hSpeed = tangentSpeed * nextFH.SlopeNormalFactor;
+                    }
                     SetCurFoothold(nextFH);
                     continue;
                 }
@@ -691,7 +696,7 @@ namespace WzComparerR2.MapRender
         /// 발판 기울기에 따라 수평 이동 속도를 조정합니다.
         /// </summary>
         /// <param name="dt">계산할 남은 이동 시간(초)</param>
-        /// <param name="startSpeed">속도 상한을 적용한 구간 시작 수평 속도</param>
+        /// <param name="startSpeed">초과 속도를 유지한 구간 시작 수평 속도</param>
         /// <param name="acceleration">해당 이동 구간에 적용할 수평 가속도</param>
         /// <returns>이동 구간에 적용한 시간(초)</returns>
         private float UpdateGroundSpeed(float dt, out float startSpeed, out float acceleration)
@@ -703,7 +708,7 @@ namespace WzComparerR2.MapRender
             float slipScale = input * slope < 0f ? 0.5f : 1f;
             float slipForce = steepSlope ? Slip_Force * slope * slipScale : 0f;
             float force = input * Walk_Force * normal + slipForce;
-            float drag = Walk_Drag * normal;
+            float drag = input == 0 ? Walk_Drag * normal : 0f;
             float oldSpeed = this.hSpeed;
             int dir = oldSpeed != 0f ? Math.Sign(oldSpeed) : Math.Sign(force);
             float slipLimit = steepSlope ? Math.Max(0f, this.slipSpeed) * Math.Abs(slope) * normal * slipScale : 0f;
@@ -728,12 +733,20 @@ namespace WzComparerR2.MapRender
                 }
             }
 
-            startSpeed = this.knockbackDir != 0 ? oldSpeed : MathHelper.Clamp(oldSpeed, -limit, limit);
+            bool overspeed = this.knockbackDir == 0 && Math.Abs(oldSpeed) > limit;
+            startSpeed = this.knockbackDir != 0 || overspeed ? oldSpeed : MathHelper.Clamp(oldSpeed, -limit, limit);
             acceleration = startSpeed == 0f ? Math.Sign(force) * Math.Max(0f, Math.Abs(force) - drag) : force - Math.Sign(startSpeed) * drag;
             float moveTime = dt;
-            bool stopping = startSpeed * acceleration < 0f;
+            bool stopping = !overspeed && startSpeed * acceleration < 0f;
             bool reachingLimit = false;
-            if (stopping)
+            if (overspeed) // 제동
+            {
+                acceleration = -dir * Walk_Drag * normal;
+                float limitTime = (Math.Abs(startSpeed) - limit) / Math.Abs(acceleration);
+                reachingLimit = limitTime <= moveTime;
+                moveTime = Math.Min(moveTime, limitTime);
+            }
+            else if (stopping)
             {
                 moveTime = Math.Min(moveTime, -startSpeed / acceleration);
             }
@@ -1540,9 +1553,13 @@ namespace WzComparerR2.MapRender
                     }
                     else if ((nextfh = dir < 0 ? nextfh.PrevFH : nextfh.NextFH) != null)
                     {
-                        if (nextfh.IsWall)
+                        bool jumpSlope = dir * nextfh.SlopeFactor < 0f
+                            && Math.Abs(nextfh.SlopeFactor) > Slip_SlopeThreshold
+                            && Walk_Force * nextfh.SlopeNormalFactor <= Slip_Force * Math.Abs(nextfh.SlopeFactor) * 0.5f;
+                        if (nextfh.IsWall || jumpSlope)
                         {
-                            var d = Math.Abs((dir < 0 ? nextfh.X1 : nextfh.X2) - x);
+                            float obstacleX = jumpSlope && !nextfh.IsWall ? (dir < 0 ? nextfh.X2 : nextfh.X1) : (dir < 0 ? nextfh.X1 : nextfh.X2);
+                            var d = Math.Abs(obstacleX - x);
                             if (d <= maxJumpTriggerDistance && d >= minJumpTriggerDistance)
                             {
                                 endfh = nextfh;
@@ -1559,7 +1576,7 @@ namespace WzComparerR2.MapRender
                     else return;
                 }
 
-                var limitX1 = dir < 0 ? Math.Max(Math.Min(0, this.minMovePosX - x), -100) : Math.Min(Math.Max(0, this.maxMovePosX - x), 100);
+                var limitX1 = dir < 0 ? Math.Max(Math.Min(0, this.minMovePosX - x), -170) : Math.Min(Math.Max(0, this.maxMovePosX - x), 170);
                 float jumpSpeedX = fh.SlopeNormalFactor > 0f ? this.hSpeed / fh.SlopeNormalFactor : this.hSpeed;
                 canJump = HasPossibleFoothold(new Vector2(x, this.CurPos.Y), dir, Math.Abs(limitX1), -80, 0, jumpSpeedX, -JumpSpeed, sameGroup: true); // 점프 가능 발판 있는지 탐색
                 if (canJump)
@@ -1928,7 +1945,7 @@ namespace WzComparerR2.MapRender
             {
                 FootholdItem finalSelected = null;
                 if (selectedBelow != null && selectedUpper != null)
-                    finalSelected = pos.Y - upperY <= 15 ? selectedUpper : selectedBelow;
+                    finalSelected = pos.Y - upperY <= 15 && pos.Y - upperY <= belowY - pos.Y ? selectedUpper : selectedBelow;
                 else finalSelected = selectedBelow ?? selectedUpper;
 
                 if (finalSelected != null)
