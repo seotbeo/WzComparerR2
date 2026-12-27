@@ -1631,9 +1631,16 @@ namespace WzComparerR2.CharaSimControl
             }
             if (Gear.Props.TryGetValue(GearPropType.noLookChange, out value) && value != 0)
             {
-                tags.Add(ItemStringHelper.GetGearPropString(GearPropType.noLookChange, value));
+                if (Gear.Props.TryGetValue(GearPropType.medalTag, out value) && value != 0)
+                {
+                    tags.Add("훈장 신비의 모루 사용 불가");
+                }
+                else
+                {
+                    tags.Add("신비의 모루 사용 불가");
+                }
             }
-            if ((Gear.ItemID / 10000 >= 161 && Gear.ItemID / 10000 <= 165) || (Gear.ItemID / 10000 >= 194 && Gear.ItemID / 10000 <= 197))
+            else if ((Gear.ItemID / 10000 >= 161 && Gear.ItemID / 10000 <= 165) || (Gear.ItemID / 10000 >= 194 && Gear.ItemID / 10000 <= 197))
             {
                 tags.Add("신비의 모루 사용 불가");
             }

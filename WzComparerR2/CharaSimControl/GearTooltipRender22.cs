@@ -1910,9 +1910,16 @@ namespace WzComparerR2.CharaSimControl
             // 모루
             if (Gear.Props.TryGetValue(GearPropType.noLookChange, out value) && value != 0)
             {
-                tags.Add(ItemStringHelper.GetGearPropString22(GearPropType.noLookChange, value)[0]);
+                if (Gear.Props.TryGetValue(GearPropType.medalTag, out value) && value != 0)
+                {
+                    tags.Add("#$r훈장 신비의 모루 사용 불가#");
+                }
+                else
+                {
+                    tags.Add("#$r신비의 모루 사용 불가#");
+                }
             }
-            if ((Gear.ItemID / 10000 >= 161 && Gear.ItemID / 10000 <= 165) || (Gear.ItemID / 10000 >= 194 && Gear.ItemID / 10000 <= 197))
+            else if ((Gear.ItemID / 10000 >= 161 && Gear.ItemID / 10000 <= 165) || (Gear.ItemID / 10000 >= 194 && Gear.ItemID / 10000 <= 197))
             {
                 tags.Add("#$r신비의 모루 사용 불가#");
             }
