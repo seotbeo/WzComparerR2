@@ -92,7 +92,10 @@ namespace WzComparerR2.MapRender
                                 }
                             }
                             smAni.Update(elapsed);
-                            life.Controller.Update(elapsed);
+                            if (!this.mobMovementPaused)
+                            {
+                                life.Controller.Update(elapsed);
+                            }
                         }
 
                         life.View.Time += (int)elapsed.TotalMilliseconds;

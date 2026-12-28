@@ -133,6 +133,7 @@ namespace WzComparerR2.MapRender
         bool showFootholdBoundary;
         bool enableMobMovement;
         bool enableMobDownJump;
+        bool mobMovementPaused;
         bool objRemoveMode;
         Task captureTask;
         Resolution resolution;
@@ -267,6 +268,7 @@ namespace WzComparerR2.MapRender
 
             //몬스터 제어
             this.ui.InputBindings.Add(new KeyBinding(new RelayCommand(_ => this.mapData?.ResetAllMobs()), KeyCode.R, ModifierKeys.None));
+            this.ui.InputBindings.Add(new KeyBinding(new RelayCommand(_ => this.mobMovementPaused = !this.mobMovementPaused), KeyCode.P, ModifierKeys.None));
 
             //소환된 스킬 제거 모드
             this.ui.InputBindings.Add(new KeyBinding(new RelayCommand(_ => SetRemoveSkillState()), KeyCode.Delete, ModifierKeys.None));
