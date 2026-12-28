@@ -35,6 +35,12 @@ namespace WzComparerR2.MapRender.UI
         private TextEditorProxy textEditor;
         private UndoManagerProxy undoManager;
         private Func<ScrollViewer> _ScrollViewerGet;
+
+        private const int MaxHistoryCount = 100;
+        private readonly List<string> history = new List<string>();
+        private int historyIndex;
+        private string historyDraft = "";
+        public bool HistoryEnabled { get; set; }
         
         //IMEhandler
         private IMEHandler imeHandler;
@@ -99,10 +105,24 @@ namespace WzComparerR2.MapRender.UI
                     }
                     break;
 
-                case KeyCode.Left:
                 case KeyCode.Up:
-                case KeyCode.Right:
                 case KeyCode.Down:
+                    if (hasComposition)
+                    {
+                        e.Handled = true;
+                    }
+                    else if (this.HistoryEnabled)
+                    {
+                        if (isCompositionEnd)
+                        {
+                            this.NavigateHistory(e.Key == KeyCode.Up ? -1 : 1);
+                        }
+                        e.Handled = true;
+                    }
+                    break;
+
+                case KeyCode.Left:
+                case KeyCode.Right:
                 case KeyCode.Home:
                 case KeyCode.End:
                 case KeyCode.Delete:
@@ -182,6 +202,19 @@ namespace WzComparerR2.MapRender.UI
         private void Submit()
         {
             string text = this.Text;
+            if (this.HistoryEnabled)
+            {
+                if (!string.IsNullOrWhiteSpace(text) && (this.history.Count == 0 || this.history[this.history.Count - 1] != text))
+                {
+                    if (this.history.Count >= MaxHistoryCount)
+                    {
+                        this.history.RemoveAt(0);
+                    }
+                    this.history.Add(text);
+                }
+                this.historyIndex = this.history.Count;
+                this.historyDraft = "";
+            }
             this.textEditor.SetText("");
             this.undoManager.Clear();
             this.textEditor.RaiseTextContainerChanged();
@@ -191,6 +224,29 @@ namespace WzComparerR2.MapRender.UI
             {
                 this.OnTextSubmit(new TextEventArgs(text));
             }
+        }
+
+        private void NavigateHistory(int direction)
+        {
+            int nextIndex = Math.Max(0, Math.Min(this.history.Count, this.historyIndex + direction));
+            if (nextIndex == this.historyIndex)
+            {
+                return;
+            }
+
+            if (this.historyIndex == this.history.Count)
+            {
+                this.historyDraft = this.Text;
+            }
+            this.historyIndex = nextIndex;
+
+            string text = nextIndex == this.history.Count ? this.historyDraft : this.history[nextIndex];
+            this.textEditor.SetText(text);
+            this.textEditor.SelectionLength = 0;
+            this.textEditor.SelectionStartIndex = text.Length;
+            this.textEditor.CaretIndex = text.Length;
+            this.undoManager.Clear();
+            this.textEditor.RaiseTextContainerChanged();
         }
 
         private void ImeHandler_onResultReceived(object sender, IMEResultEventArgs e)
