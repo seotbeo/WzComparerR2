@@ -94,11 +94,15 @@ namespace WzComparerR2.WzLib
                     }
                 }
 
-                if (((int)dataFlag & 8) != 0)
+                // read key frame indices
+                //int[] keyFrameIndices = Array.Empty<int>();
+                if ((dataFlag & McvDataFlags.KeyFrameIndices) != 0)
                 {
                     var c = br.ReadInt32();
+                    //keyFrameIndices = new int[c];
                     for (int i = 0; i < c; i++)
                     {
+                        //keyFrameIndices[i] = br.ReadInt32();
                         br.ReadInt32();
                     }
                 }
@@ -124,6 +128,7 @@ namespace WzComparerR2.WzLib
                     FrameCount = frameCount,
                     DataFlag = dataFlag,
                     Frames = frames,
+                    //KeyFrameIndices = keyFrameIndices,
                 };
             }
         }

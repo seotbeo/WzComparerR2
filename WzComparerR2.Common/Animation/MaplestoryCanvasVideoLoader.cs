@@ -25,6 +25,7 @@ namespace WzComparerR2.Animation
             MemoryMarshal.Cast<byte, uint>(fourCC)[0] = mcvHeader.FourCC;
 
             bool separateAlphaChannel = (mcvHeader.DataFlag & McvDataFlags.AlphaMap) != 0;
+            bool premultipliedAlpha = (mcvHeader.DataFlag & McvDataFlags.PremultipliedAlpha) != 0;
             using VpxVideoDecoder dataDecoder = new VpxVideoDecoder(fourCC, mcvHeader.Width, mcvHeader.Height, 0);
             using VpxVideoDecoder alphaMapDecoder = separateAlphaChannel ? new VpxVideoDecoder(fourCC, mcvHeader.Width, mcvHeader.Height, 0) : null;
 
@@ -90,6 +91,10 @@ namespace WzComparerR2.Animation
                 {
                     readAndDecodeFrame(alphaMapDecoder, fi.AlphaDataOffset, fi.AlphaDataCount, alphaMapBuffer);
                     MergeAlphaMap(textureBuffer, alphaMapBuffer);
+                }
+                if (premultipliedAlpha)
+                {
+                    UnpremultiplyAlpha(textureBuffer);
                 }
                 var texture = new Texture2D(graphicsDevice, mcvHeader.Width, mcvHeader.Height, false, SurfaceFormat.Bgra32);
                 texture.SetData(textureBuffer);
@@ -164,7 +169,7 @@ namespace WzComparerR2.Animation
                         xmm0 = Sse2.LoadVector128(pData);
                     fixed (byte* pData = alphaMapData)
                         xmm1 = Sse2.LoadVector128(pData);
-                    xmm1 = Sse2.ShiftLeftLogical128BitLane(xmm0, 1);
+                    xmm1 = Sse2.ShiftLeftLogical128BitLane(xmm1, 1);
                     xmm0 = Sse41.BlendVariable(xmm0, xmm1, blendMask);
                     fixed (byte* pData = textureData)
                         Sse2.Store(pData, xmm0);
@@ -180,6 +185,116 @@ namespace WzComparerR2.Animation
                 textureData[i + 3] = alphaMapData[i + 2];
             }
         }
+
+
+
+        private static unsafe void UnpremultiplyAlpha(Span<byte> textureData)
+        {
+#if NET6_0_OR_GREATER
+            fixed (byte* pData = textureData)
+            {
+                int offset = 0;
+                if (Avx2.IsSupported)
+                {
+                    while (textureData.Length - offset >= 32)
+                    {
+                        var pixels = Avx.LoadVector256(pData + offset).AsUInt32();
+                        Avx.Store(pData + offset, UnpremultiplyAlpha256(pixels).AsByte());
+                        offset += 32;
+                    }
+                }
+                if (Sse41.IsSupported)
+                {
+                    while (textureData.Length - offset >= 16)
+                    {
+                        var pixels = Sse2.LoadVector128(pData + offset).AsUInt32();
+                        Sse2.Store(pData + offset, UnpremultiplyAlpha128(pixels).AsByte());
+                        offset += 16;
+                    }
+                }
+                textureData = textureData.Slice(offset);
+            }
+#endif
+
+            for (int i = 0; i < textureData.Length; i += 4)
+            {
+                int alpha = textureData[i + 3];
+                if (alpha == 0)
+                {
+                    textureData[i] = 0;
+                    textureData[i + 1] = 0;
+                    textureData[i + 2] = 0;
+                }
+                else if (alpha < 255)
+                {
+                    textureData[i] = (byte)Math.Min(255, (textureData[i] * 255 + alpha / 2) / alpha);
+                    textureData[i + 1] = (byte)Math.Min(255, (textureData[i + 1] * 255 + alpha / 2) / alpha);
+                    textureData[i + 2] = (byte)Math.Min(255, (textureData[i + 2] * 255 + alpha / 2) / alpha);
+                }
+            }
+        }
+
+#if NET6_0_OR_GREATER
+        private static Vector256<uint> UnpremultiplyAlpha256(Vector256<uint> pixels)
+        {
+            var colorMask = Vector256.Create(255u);
+            var alpha = Avx2.ShiftRightLogical(pixels, 24);
+            if (Avx2.MoveMask(Avx2.CompareEqual(alpha, colorMask).AsByte()) == -1)
+            {
+                return pixels;
+            }
+            var transparent = Avx2.CompareEqual(alpha, Vector256<uint>.Zero);
+            if (Avx2.MoveMask(transparent.AsByte()) == -1)
+            {
+                return Vector256<uint>.Zero;
+            }
+
+            var scale = Vector256.Create(255f);
+            var divisor = Avx.Max(Avx.ConvertToVector256Single(alpha.AsInt32()), Vector256.Create(1f));
+            var rounding = Avx.ConvertToVector256Single(Avx2.ShiftRightLogical(alpha, 1).AsInt32());
+            var blue = Avx.ConvertToVector256Single(Avx2.And(pixels, colorMask).AsInt32());
+            var green = Avx.ConvertToVector256Single(Avx2.And(Avx2.ShiftRightLogical(pixels, 8), colorMask).AsInt32());
+            var red = Avx.ConvertToVector256Single(Avx2.And(Avx2.ShiftRightLogical(pixels, 16), colorMask).AsInt32());
+            blue = Avx.Min(Avx.Divide(Avx.Add(Avx.Multiply(blue, scale), rounding), divisor), scale);
+            green = Avx.Min(Avx.Divide(Avx.Add(Avx.Multiply(green, scale), rounding), divisor), scale);
+            red = Avx.Min(Avx.Divide(Avx.Add(Avx.Multiply(red, scale), rounding), divisor), scale);
+            var result = Avx2.ShiftLeftLogical(alpha, 24);
+            result = Avx2.Or(result, Avx.ConvertToVector256Int32WithTruncation(blue).AsUInt32());
+            result = Avx2.Or(result, Avx2.ShiftLeftLogical(Avx.ConvertToVector256Int32WithTruncation(green).AsUInt32(), 8));
+            result = Avx2.Or(result, Avx2.ShiftLeftLogical(Avx.ConvertToVector256Int32WithTruncation(red).AsUInt32(), 16));
+            return Avx2.AndNot(transparent, result);
+        }
+
+        private static Vector128<uint> UnpremultiplyAlpha128(Vector128<uint> pixels)
+        {
+            var colorMask = Vector128.Create(255u);
+            var alpha = Sse2.ShiftRightLogical(pixels, 24);
+            if (Sse2.MoveMask(Sse2.CompareEqual(alpha, colorMask).AsByte()) == 0xffff)
+            {
+                return pixels;
+            }
+            var transparent = Sse2.CompareEqual(alpha, Vector128<uint>.Zero);
+            if (Sse2.MoveMask(transparent.AsByte()) == 0xffff)
+            {
+                return Vector128<uint>.Zero;
+            }
+
+            var scale = Vector128.Create(255f);
+            var divisor = Sse.Max(Sse2.ConvertToVector128Single(alpha.AsInt32()), Vector128.Create(1f));
+            var rounding = Sse2.ConvertToVector128Single(Sse2.ShiftRightLogical(alpha, 1).AsInt32());
+            var blue = Sse2.ConvertToVector128Single(Sse2.And(pixels, colorMask).AsInt32());
+            var green = Sse2.ConvertToVector128Single(Sse2.And(Sse2.ShiftRightLogical(pixels, 8), colorMask).AsInt32());
+            var red = Sse2.ConvertToVector128Single(Sse2.And(Sse2.ShiftRightLogical(pixels, 16), colorMask).AsInt32());
+            blue = Sse.Min(Sse.Divide(Sse.Add(Sse.Multiply(blue, scale), rounding), divisor), scale);
+            green = Sse.Min(Sse.Divide(Sse.Add(Sse.Multiply(green, scale), rounding), divisor), scale);
+            red = Sse.Min(Sse.Divide(Sse.Add(Sse.Multiply(red, scale), rounding), divisor), scale);
+            var result = Sse2.ShiftLeftLogical(alpha, 24);
+            result = Sse2.Or(result, Sse2.ConvertToVector128Int32WithTruncation(blue).AsUInt32());
+            result = Sse2.Or(result, Sse2.ShiftLeftLogical(Sse2.ConvertToVector128Int32WithTruncation(green).AsUInt32(), 8));
+            result = Sse2.Or(result, Sse2.ShiftLeftLogical(Sse2.ConvertToVector128Int32WithTruncation(red).AsUInt32(), 16));
+            return Sse2.AndNot(transparent, result);
+        }
+#endif
 
         #region Interop
         private const string libYuv = @"libyuv";

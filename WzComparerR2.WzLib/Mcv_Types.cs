@@ -12,6 +12,7 @@ namespace WzComparerR2.WzLib
         public int FrameCount { get; set; }
         public McvDataFlags DataFlag { get; set; }
         public McvFrameInfo[] Frames { get; set; }
+        //public int[] KeyFrameIndices { get; set; }
     }
 
     [Flags]
@@ -21,6 +22,8 @@ namespace WzComparerR2.WzLib
         AlphaMap = 1,
         PerFrameDelay = 2,
         PerFrameTimeline = 4,
+        KeyFrameIndices = 8,
+        PremultipliedAlpha = 16,
     }
 
     public class McvFrameInfo
