@@ -23,10 +23,13 @@ namespace WzComparerR2
         {
             this.bitmap = bitmap;
             this.origin = origin;
+            this.SourceFormat = Wz_TextureFormat.Unknown;
         }
 
         private Bitmap bitmap;
         private Point origin;
+
+        public Wz_TextureFormat SourceFormat { get; set; }
 
         /// <summary>
         /// 获取图片。
@@ -70,7 +73,7 @@ namespace WzComparerR2
 
         public BitmapOrigin Clone()
         {
-            return new BitmapOrigin(new Bitmap(this.bitmap), this.origin);
+            return new BitmapOrigin(new Bitmap(this.bitmap), this.origin) { SourceFormat = this.SourceFormat };
         }
 
         public static BitmapOrigin CreateFromNode(Wz_Node node, GlobalFindNodeFunction findNode, Wz_File wzf = null)
@@ -86,6 +89,7 @@ namespace WzComparerR2
             var linkNode = node.GetLinkedSourceNode(findNode, wzf);
             Wz_Png png = linkNode?.GetValue<Wz_Png>() ?? (Wz_Png)node.Value;
 
+            bp.SourceFormat = png?.Format ?? Wz_TextureFormat.Unknown;
             bp.Bitmap = png?.ExtractPng();
             Wz_Node originNode = node.FindNodeByPath("origin");
             Wz_Vector vec = (originNode == null) ? null : originNode.GetValue<Wz_Vector>();

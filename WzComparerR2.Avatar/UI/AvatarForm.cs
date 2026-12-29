@@ -934,7 +934,7 @@ namespace WzComparerR2.Avatar.UI
                     else
                     {
                         var prismData = part.PrismData.Get(PrismDataCollection.PrismDataType.Default);
-                        using Bitmap icon = Prism.Apply(part.Icon.Bitmap, prismData);
+                        using Bitmap icon = Prism.Apply(part.Icon.Bitmap, prismData, sourceFormat: part.Icon.SourceFormat);
                         btn.SetIcon(icon, part.HasPrism);
                     }
                     btn.Tag = part;
@@ -1197,7 +1197,7 @@ namespace WzComparerR2.Avatar.UI
                     if (part != avatar.Head && btn.PrismIndex == 0)
                     {
                         var iconPrismData = part.PrismData.Get(PrismDataCollection.PrismDataType.Default);
-                        using Bitmap icon = Prism.Apply(part.Icon.Bitmap, iconPrismData);
+                        using Bitmap icon = Prism.Apply(part.Icon.Bitmap, iconPrismData, sourceFormat: part.Icon.SourceFormat);
                         btn.SetIcon(icon, part.HasPrism);
                     }
                 }
@@ -1220,7 +1220,7 @@ namespace WzComparerR2.Avatar.UI
                     if (part != avatar.Head && btn.PrismIndex == 0)
                     {
                         var iconPrismData = part.PrismData.Get(PrismDataCollection.PrismDataType.Default);
-                        using Bitmap icon = Prism.Apply(part.Icon.Bitmap, iconPrismData);
+                        using Bitmap icon = Prism.Apply(part.Icon.Bitmap, iconPrismData, sourceFormat: part.Icon.SourceFormat);
                         btn.SetIcon(icon, part.HasPrism);
                     }
 
@@ -1246,7 +1246,7 @@ namespace WzComparerR2.Avatar.UI
                     if (part != avatar.Head && btn.PrismIndex == 0)
                     {
                         var iconPrismData = part.PrismData.Get(PrismDataCollection.PrismDataType.Default);
-                        using Bitmap icon = Prism.Apply(part.Icon.Bitmap, iconPrismData);
+                        using Bitmap icon = Prism.Apply(part.Icon.Bitmap, iconPrismData, sourceFormat: part.Icon.SourceFormat);
                         btn.SetIcon(icon, part.HasPrism);
                     }
 
@@ -1272,7 +1272,7 @@ namespace WzComparerR2.Avatar.UI
                     if (part != avatar.Head && btn.PrismIndex == 0)
                     {
                         var iconPrismData = part.PrismData.Get(PrismDataCollection.PrismDataType.Default);
-                        using Bitmap icon = Prism.Apply(part.Icon.Bitmap, iconPrismData);
+                        using Bitmap icon = Prism.Apply(part.Icon.Bitmap, iconPrismData, sourceFormat: part.Icon.SourceFormat);
                         btn.SetIcon(icon, part.HasPrism);
                     }
 
@@ -1327,7 +1327,7 @@ namespace WzComparerR2.Avatar.UI
                     if (part != avatar.Head && btn.PrismIndex == 0)
                     {
                         var iconPrismData = part.PrismData.Get(PrismDataCollection.PrismDataType.Default);
-                        using Bitmap icon = Prism.Apply(part.Icon.Bitmap, iconPrismData);
+                        using Bitmap icon = Prism.Apply(part.Icon.Bitmap, iconPrismData, sourceFormat: part.Icon.SourceFormat);
                         btn.SetIcon(icon, part.HasPrism);
                     }
                 }

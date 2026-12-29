@@ -1537,7 +1537,7 @@ namespace WzComparerR2.AvatarCommon
                                     if (partNode.CustomOriginMap.TryGetValue(childNode.Text, out string id)
                                         && this.CustomOrigin.TryGetValue(id, out Point newOrigin))
                                     {
-                                        skin.Image = new BitmapOrigin(skin.Image.Bitmap, newOrigin);
+                                        skin.Image = new BitmapOrigin(skin.Image.Bitmap, newOrigin) { SourceFormat = skin.Image.SourceFormat };
                                     }
                                 }
                                 if (partNode.ApplyAvatarScale)

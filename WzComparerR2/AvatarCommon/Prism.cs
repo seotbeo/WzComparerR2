@@ -5,6 +5,7 @@ using System.Drawing.Imaging;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using WzComparerR2.WzLib;
 
 namespace WzComparerR2.AvatarCommon
 {
@@ -17,15 +18,15 @@ namespace WzComparerR2.AvatarCommon
 
         public static BitmapOrigin Apply(BitmapOrigin src, int type, int hue, int saturation, int brightness, bool isEffect = false, bool convertPureBlack = false)
         {
-            return new BitmapOrigin(Apply(src.Bitmap, type, hue, saturation, brightness, isEffect, convertPureBlack), src.Origin);
+            return new BitmapOrigin(Apply(src.Bitmap, type, hue, saturation, brightness, isEffect, convertPureBlack, src.SourceFormat), src.Origin) { SourceFormat = src.SourceFormat };
         }
 
-        public static Bitmap Apply(Bitmap src, PrismData prismData, bool isEffect = false)
+        public static Bitmap Apply(Bitmap src, PrismData prismData, bool isEffect = false, Wz_TextureFormat sourceFormat = Wz_TextureFormat.Unknown)
         {
-            return Apply(src, prismData.Type, prismData.Hue, prismData.Saturation, prismData.Brightness, isEffect, prismData.ConvertPureBlack);
+            return Apply(src, prismData.Type, prismData.Hue, prismData.Saturation, prismData.Brightness, isEffect, prismData.ConvertPureBlack, sourceFormat);
         }
 
-        public static unsafe Bitmap Apply(Bitmap src, int type, int hue, int saturation, int brightness, bool isEffect = false, bool convertPureBlack = false)
+        public static unsafe Bitmap Apply(Bitmap src, int type, int hue, int saturation, int brightness, bool isEffect = false, bool convertPureBlack = false, Wz_TextureFormat sourceFormat = Wz_TextureFormat.Unknown)
         {
             if (src == null) return null;
             if (!Valid(type, hue, saturation, brightness))
@@ -35,20 +36,27 @@ namespace WzComparerR2.AvatarCommon
             var srcData = src.LockBits(new Rectangle(0, 0, src.Width, src.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
             var dstData = dst.LockBits(new Rectangle(0, 0, dst.Width, dst.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
 
-            // 16/32비트 색상 검사
-            bool not16bitcolor = false;
-            for (int y = 0; y < srcData.Height; y++)
+            bool not16bitcolor = isEffect;
+            if (!isEffect)
             {
-                byte* srcRow = (byte*)srcData.Scan0 + y * srcData.Stride;
-                for (int x = 0; x < srcData.Width; x++)
+                not16bitcolor = sourceFormat == Wz_TextureFormat.ARGB8888;
+                if (sourceFormat != Wz_TextureFormat.ARGB4444 && sourceFormat != Wz_TextureFormat.ARGB8888)
                 {
-                    var b = srcRow[x * 4];
-                    var g = srcRow[x * 4 + 1];
-                    var r = srcRow[x * 4 + 2];
-                    if (r % 17 != 0 || g % 17 != 0 || b % 17 != 0)
+                    // 16/32비트 색상 검사
+                    for (int y = 0; y < srcData.Height; y++)
                     {
-                        not16bitcolor = true;
-                        break;
+                        byte* srcRow = (byte*)srcData.Scan0 + y * srcData.Stride;
+                        for (int x = 0; x < srcData.Width; x++)
+                        {
+                            var b = srcRow[x * 4];
+                            var g = srcRow[x * 4 + 1];
+                            var r = srcRow[x * 4 + 2];
+                            if (r % 17 != 0 || g % 17 != 0 || b % 17 != 0)
+                            {
+                                not16bitcolor = true;
+                                break;
+                            }
+                        }
                     }
                 }
             }
@@ -75,7 +83,7 @@ namespace WzComparerR2.AvatarCommon
                     }
                     if (convert)
                     {
-                        { // v2
+                        { // v2; rebuild from maple auction api
                             // hue
                             hsv.Hue = (hsv.Hue + hue) % 360;
 
@@ -110,9 +118,9 @@ namespace WzComparerR2.AvatarCommon
                             hsv.Saturation = Clamp(temp_saturation + ds2, 0f, 1f);
                             hsv.Brightness = Clamp(temp_brightness + dv2, 0f, 1f);
 
-                            SetRGBfromHSV_v2(ref rgb, ref hsv, isEffect || not16bitcolor);
+                            SetRGBfromHSV_v2(ref rgb, ref hsv, not16bitcolor);
                         }
-                        /* { // v1
+                        /* { // v1; estimated from sample images
                         if (hue > 0)
                         {
                             hsv.Hue = (hsv.Hue + hue) % 360;
@@ -261,9 +269,9 @@ namespace WzComparerR2.AvatarCommon
 
             if (doRounding)
             {
-                rgb.R = (int)(ApplyStep((r + m) * 255, step: (step ? 1f : 17f)));
-                rgb.G = (int)(ApplyStep((g + m) * 255, step: (step ? 1f : 17f)));
-                rgb.B = (int)(ApplyStep((b + m) * 255, step: (step ? 1f : 17f)));
+                rgb.R = (int)(ApplyStep((r + m) * 255, step: (step ? 1f : 17f), 1f));
+                rgb.G = (int)(ApplyStep((g + m) * 255, step: (step ? 1f : 17f), 1f));
+                rgb.B = (int)(ApplyStep((b + m) * 255, step: (step ? 1f : 17f), 1f));
             }
             else
             {
@@ -274,6 +282,7 @@ namespace WzComparerR2.AvatarCommon
         }
 
         #region v1
+        [Obsolete]
         private static void SetHSVfromRGB_v1(ref RGB rgb, ref HSV hsv)
         {
             var r = rgb.R / 255f;
@@ -327,6 +336,7 @@ namespace WzComparerR2.AvatarCommon
             }
         }
 
+        [Obsolete]
         private static void SetRGBfromHSV_v1(ref RGB rgb, ref HSV hsv, bool step, bool doRounding = true)
         {
             float r = 0, g = 0, b = 0;
@@ -377,6 +387,7 @@ namespace WzComparerR2.AvatarCommon
             }
         }
 
+        [Obsolete]
         private static RGB CalcBrightness(ref RGB rgb, int brightness, bool effect)
         {
             RGB addRGB = new RGB(0, 0, 0);
@@ -449,7 +460,7 @@ namespace WzComparerR2.AvatarCommon
         private static bool CheckColorType(int type, ref HSV hsv)
         {
             bool convert = true;
-            int hue = (int)hsv.Hue;
+            float hue = hsv.Hue;
             switch (type)
             {
                 case 0:
@@ -457,7 +468,7 @@ namespace WzComparerR2.AvatarCommon
                     break;
                 case 1:
                     // 빨간색 계열
-                    if ((hue >= 30 && hue <= 330) || hsv.Saturation == 0) convert = false;
+                    if ((hue > 30 && hue < 330) || hsv.Saturation == 0) convert = false;
                     break;
                 case 2:
                     // 노란색 계열

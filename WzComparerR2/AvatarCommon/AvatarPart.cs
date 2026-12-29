@@ -122,11 +122,11 @@ namespace WzComparerR2.AvatarCommon
 
             if (this.Icon.Bitmap == null)
             {
-                this.Icon = new BitmapOrigin(this.IconRaw.Bitmap, this.IconRaw.Origin);
+                this.Icon = new BitmapOrigin(this.IconRaw.Bitmap, this.IconRaw.Origin) { SourceFormat = this.IconRaw.SourceFormat };
             }
             else if (this.IconRaw.Bitmap == null)
             {
-                this.IconRaw = new BitmapOrigin(this.Icon.Bitmap, this.Icon.Origin);
+                this.IconRaw = new BitmapOrigin(this.Icon.Bitmap, this.Icon.Origin) { SourceFormat = this.Icon.SourceFormat };
             }
 
             if (this.Node.Nodes.Count == 1)
