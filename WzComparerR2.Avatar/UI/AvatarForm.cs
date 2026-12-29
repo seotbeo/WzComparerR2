@@ -82,6 +82,7 @@ namespace WzComparerR2.Avatar.UI
         bool needUpdate;
         bool isUpdatingBtnItem;
         Animator animator;
+        private string avatarBackgroundPath;
         // virtual comboboxes for item effects, not shown
         private DevComponents.DotNetBar.Controls.ComboBoxEx[] cmbActionEffects;
         private DevComponents.DotNetBar.Controls.ComboBoxEx[] cmbEffectFrames;
@@ -2566,7 +2567,7 @@ namespace WzComparerR2.Avatar.UI
 
         private void btnReset_Click(object sender, EventArgs e)
         {
-            this.avatarContainer1.Origin = new Point(this.avatarContainer1.Width / 2, this.avatarContainer1.Height / 2 + 40);
+            this.avatarContainer1.ResetOrigin();
             this.avatarContainer1.Invalidate();
         }
 
@@ -2576,6 +2577,121 @@ namespace WzComparerR2.Avatar.UI
             {
                 this.avatarContainer1.ChangeScale();
             }
+        }
+
+        private void btnAvatarBackground_PopupOpen(object sender, PopupOpenEventArgs e)
+        {
+            var oldItems = this.btnAvatarBackground.SubItems.Cast<BaseItem>().Where(item => item.Tag is AvatarBackgroundInfo).ToArray();
+            foreach (var item in oldItems)
+            {
+                this.btnAvatarBackground.SubItems.Remove(item);
+                item.Dispose();
+            }
+
+            const string cosmeticPath = "UI/UIWindowCosmetic.img/prismColorUI";
+            Wz_Node cosmeticNode = PluginManager.FindWz(cosmeticPath);
+            Wz_Vector avatarpos = cosmeticNode?.FindNodeByPath("avatarpos").GetValueEx<Wz_Vector>(null);
+            Point origin = avatarpos == null ? new Point(222, 317) : new Point(avatarpos.X, avatarpos.Y);
+            var backgrounds = FindAvatarBackgrounds(cosmeticNode, cosmeticPath, "layer:preview_back", origin);
+            if (backgrounds.Count == 0)
+            {
+                const string previewPath = "UI/UIWindow2.img/ColoringPrism/Preview";
+                backgrounds = FindAvatarBackgrounds(PluginManager.FindWz(previewPath), previewPath, "", new Point(200, 290));
+            }
+
+            int insertIndex = this.btnAvatarBackground.SubItems.Count;
+            foreach (var background in backgrounds)
+            {
+                var item = new ButtonItem
+                {
+                    Name = "btnAvatarBackground" + background.Index,
+                    Text = "배경 " + (background.Index + 1),
+                    BeginGroup = insertIndex == 2,
+                    OptionGroup = "AvatarBackground",
+                    Tag = background,
+                };
+                item.Click += AvatarBackground_Click;
+                this.btnAvatarBackground.SubItems.Insert(insertIndex++, item);
+            }
+            UpdateAvatarBackgroundChecks();
+        }
+
+        private List<AvatarBackgroundInfo> FindAvatarBackgrounds(Wz_Node parent, string parentPath, string prefix, Point origin)
+        {
+            var backgrounds = new List<AvatarBackgroundInfo>();
+            if (parent == null) return backgrounds;
+
+            foreach (Wz_Node node in parent.Nodes)
+            {
+                if (!node.Text.StartsWith(prefix, StringComparison.Ordinal) || !int.TryParse(node.Text.Substring(prefix.Length), out int index) || index < 0) continue;
+                var sourceNode = node.HandleFullUol(PluginManager.FindWz)?.GetLinkedSourceNode(PluginManager.FindWz);
+                if (sourceNode?.Value is not Wz_Png) continue;
+
+                backgrounds.Add(new AvatarBackgroundInfo
+                {
+                    Path = parentPath + "/" + node.Text,
+                    Origin = origin,
+                    Index = index
+                });
+            }
+            return backgrounds.OrderBy(background => background.Index).ToList();
+        }
+
+        private void AvatarBackground_Click(object sender, EventArgs e)
+        {
+            var background = (AvatarBackgroundInfo)((ButtonItem)sender).Tag;
+            if (this.avatarBackgroundPath == background.Path)
+            {
+                this.avatarContainer1.SetPreviewBackground(new BitmapOrigin());
+                this.avatarBackgroundPath = null;
+                UpdateAvatarBackgroundChecks();
+                return;
+            }
+
+            Wz_Node node = PluginManager.FindWz(background.Path);
+            if (node == null) return;
+
+            BitmapOrigin image = BitmapOrigin.CreateFromNode(node, PluginManager.FindWz);
+            if (image.Bitmap == null) return;
+
+            image.Origin = background.Origin;
+            this.avatarContainer1.ResetOrigin();
+            this.avatarContainer1.SetPreviewBackground(image);
+            this.avatarBackgroundPath = background.Path;
+            UpdateAvatarBackgroundChecks();
+        }
+
+        private void btnAvatarBackgroundMosaic_Click(object sender, EventArgs e)
+        {
+            this.avatarContainer1.SetMosaicBackground(this.btnAvatarBackgroundMosaic.Checked);
+            UpdateAvatarBackgroundChecks();
+        }
+
+        private void colorPickerAvatarBackground_SelectedColorChanged(object sender, EventArgs e)
+        {
+            Color color = this.colorPickerAvatarBackground.SelectedColor;
+            if (color.IsEmpty) return;
+            this.avatarContainer1.SetColorBackground(color);
+            UpdateAvatarBackgroundChecks();
+        }
+
+        private void UpdateAvatarBackgroundChecks()
+        {
+            this.btnAvatarBackgroundMosaic.Checked = this.avatarContainer1.ShowMosaic;
+            foreach (BaseItem item in this.btnAvatarBackground.SubItems)
+            {
+                if (item is ButtonItem button && item.Tag is AvatarBackgroundInfo background)
+                {
+                    button.Checked = this.avatarBackgroundPath == background.Path;
+                }
+            }
+        }
+
+        private sealed class AvatarBackgroundInfo
+        {
+            public string Path { get; set; }
+            public Point Origin { get; set; }
+            public int Index { get; set; }
         }
 
         private void btnSaveAsGif_Click(object sender, EventArgs e)

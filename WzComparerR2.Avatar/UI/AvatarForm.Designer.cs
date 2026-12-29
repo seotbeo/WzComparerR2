@@ -91,6 +91,9 @@
             this.btnExportFace = new DevComponents.DotNetBar.ButtonItem();
             this.btnExportMix = new DevComponents.DotNetBar.ButtonItem();
             this.btnZoom = new DevComponents.DotNetBar.ButtonItem();
+            this.btnAvatarBackground = new DevComponents.DotNetBar.ButtonItem();
+            this.btnAvatarBackgroundMosaic = new DevComponents.DotNetBar.ButtonItem();
+            this.colorPickerAvatarBackground = new DevComponents.DotNetBar.ColorPickerDropDown();
             this.dockSite3 = new DevComponents.DotNetBar.DockSite();
             this.timer1 = new System.Windows.Forms.Timer(this.components);
             this.avatarContainer1 = new WzComparerR2.Avatar.UI.AvatarContainer();
@@ -894,6 +897,7 @@
             this.btnCharac,
             this.btnReset,
             this.btnZoom,
+            this.btnAvatarBackground,
             this.btnLock,
             this.btnSaveAsGif,
             this.btnExport,
@@ -957,6 +961,35 @@
             this.btnZoom.Tooltip = "확대";
             this.btnZoom.Click += new System.EventHandler(this.btnZoom_Click);
             // 
+            // btnAvatarBackground
+            //
+            this.btnAvatarBackground.AutoExpandOnClick = true;
+            this.btnAvatarBackground.Name = "btnAvatarBackground";
+            this.btnAvatarBackground.Text = "배경";
+            this.btnAvatarBackground.Image = global::WzComparerR2.Avatar.Properties.Resources.background;
+            this.btnAvatarBackground.ImagePaddingHorizontal = 6;
+            this.btnAvatarBackground.ImagePaddingVertical = 0;
+            this.btnAvatarBackground.Tooltip = "미리보기 배경";
+            this.btnAvatarBackground.SubItems.AddRange(new DevComponents.DotNetBar.BaseItem[] {
+            this.btnAvatarBackgroundMosaic,
+            this.colorPickerAvatarBackground});
+            this.btnAvatarBackground.PopupOpen += new DevComponents.DotNetBar.DotNetBarManager.PopupOpenEventHandler(this.btnAvatarBackground_PopupOpen);
+            //
+            // btnAvatarBackgroundMosaic
+            //
+            this.btnAvatarBackgroundMosaic.Name = "btnAvatarBackgroundMosaic";
+            this.btnAvatarBackgroundMosaic.Text = "모자이크";
+            this.btnAvatarBackgroundMosaic.AutoCheckOnClick = true;
+            this.btnAvatarBackgroundMosaic.Checked = true;
+            this.btnAvatarBackgroundMosaic.Click += new System.EventHandler(this.btnAvatarBackgroundMosaic_Click);
+            //
+            // colorPickerAvatarBackground
+            //
+            this.colorPickerAvatarBackground.Name = "colorPickerAvatarBackground";
+            this.colorPickerAvatarBackground.Text = "색상";
+            this.colorPickerAvatarBackground.SelectedColor = System.Drawing.Color.White;
+            this.colorPickerAvatarBackground.SelectedColorChanged += new System.EventHandler(this.colorPickerAvatarBackground_SelectedColorChanged);
+            //
             // btnLock
             // 
             this.btnLock.AutoCheckOnClick = true;
@@ -1118,6 +1151,9 @@
         private DevComponents.DotNetBar.ButtonItem btnExportFace;
         private DevComponents.DotNetBar.ButtonItem btnExportMix;
         private DevComponents.DotNetBar.ButtonItem btnZoom;
+        private DevComponents.DotNetBar.ButtonItem btnAvatarBackground;
+        private DevComponents.DotNetBar.ButtonItem btnAvatarBackgroundMosaic;
+        private DevComponents.DotNetBar.ColorPickerDropDown colorPickerAvatarBackground;
         private DevComponents.DotNetBar.LabelX labelX6;
         private DevComponents.DotNetBar.Controls.ComboBoxEx cmbGroupChair;
         private DevComponents.DotNetBar.ButtonX btnBodyFloating;
