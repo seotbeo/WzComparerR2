@@ -1386,7 +1386,9 @@ namespace WzComparerR2.MapRender
                         CommandParser cp = new CommandParser(CommandParser.AniSpecs, arguments);
                         string sp = cp.GetPositional(0);
                         List<string> pos = cp.GetOption("Pos");
+                        List<string> range = cp.GetOption("Range");
                         bool flip = cp.HasFlag("Flip");
+                        bool showRect = range.Count > 0;
                         if (!string.IsNullOrEmpty(sp))
                         {
                             int x, y;
@@ -1397,9 +1399,25 @@ namespace WzComparerR2.MapRender
                                 y = p.Y;
                             }
 
-                            if (this.mapData.SummonDraggableAniItem(sp, x, y, flip: flip))
+                            int l = 0, t = 0, r = 0, b = 0;
+                            bool hasRangeCoordinates = range.Any(value => !string.IsNullOrEmpty(value));
+                            bool invalidRange = hasRangeCoordinates &&
+                                (range.Count != 4 ||
+                                !int.TryParse(range[0], out l) || !int.TryParse(range[1], out t) ||
+                                !int.TryParse(range[2], out r) || !int.TryParse(range[3], out b) ||
+                                l >= r || t >= b);
+                            if (invalidRange)
+                            {
+                                l = 0; t = 0; r = 0; b = 0;
+                            }
+
+                            if (this.mapData.SummonDraggableAniItem(sp, x, y, l, t, r, b, flip: flip, showRect: showRect))
                             {
                                 this.ui.ChatBox.AppendTextSystem($@"오브젝트가 추가되었습니다. 경로: {sp}");
+                                if (invalidRange)
+                                {
+                                    this.ui.ChatBox.AppendTextWarning($@"잘못된 범위가 입력되어, 이미지 크기를 범위로 간주합니다.");
+                                }
                             }
                             else
                             {
@@ -1409,6 +1427,7 @@ namespace WzComparerR2.MapRender
                         else
                         {
                             this.ui.ChatBox.AppendTextHelp(@"/ani (aniPath) : 마우스 위치에 애니메이션 추가, aniPath 애니메이션 경로");
+                            this.ui.ChatBox.AppendTextHelp(@"[-r/--range] [Left Top Right Bottom] : 상하좌우 범위 지정 후 범위 표시, 좌표 생략 시 이미지 크기 사용");
                             this.ui.ChatBox.AppendTextHelp(@"[-p/--pos] (x) (y) : 소환될 x, y 위치 지정");
                             this.ui.ChatBox.AppendTextHelp(@"[-f/--flip] : 좌우 반전으로 소환");
                         }

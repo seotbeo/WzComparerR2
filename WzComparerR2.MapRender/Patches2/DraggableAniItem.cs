@@ -26,7 +26,7 @@ namespace WzComparerR2.MapRender.Patches2
 
         public ItemView View { get; set; }
 
-        public static DraggableAniItem Create(int x, int y, int index, bool flip, Wz_Node aniNode)
+        public static DraggableAniItem Create(int x, int y, int l, int t, int r, int b, int index, bool flip, Wz_Node aniNode, bool showRect)
         {
             var item = new DraggableAniItem()
             {
@@ -34,8 +34,14 @@ namespace WzComparerR2.MapRender.Patches2
                 Index = index,
                 FlipX = flip,
                 AniNode = aniNode,
+                ShowRect = showRect,
                 Rect = Rectangle.Empty
             };
+
+            if (l < r && t < b)
+            {
+                item.Rect = new Rectangle(l, t, r - l, b - t);
+            }
 
             return item;
         }

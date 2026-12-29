@@ -1687,11 +1687,11 @@ namespace WzComparerR2.MapRender
             else return false;
         }
 
-        public bool SummonDraggableAniItem(string aniPath, int x, int y, bool flip)
+        public bool SummonDraggableAniItem(string aniPath, int x, int y, int l, int t, int r, int b, bool flip, bool showRect)
         {
             var aniNode = PluginManager.FindWz(aniPath);
             var zindex = Scene.Fly.Skill.Slots.Count > 0 ? Scene.Fly.Skill.Slots.Max(s => s.Index) + 1 : 0;
-            DraggableAniItem obj = DraggableAniItem.Create(x, y, index: zindex, flip, aniNode);
+            DraggableAniItem obj = DraggableAniItem.Create(x, y, l, t, r, b, index: zindex, flip, aniNode, showRect);
             if (aniNode != null && obj != null)
             {
                 LoadSceneItemResource?.Invoke(obj);
