@@ -1168,6 +1168,17 @@ namespace WzComparerR2.AvatarCommon
                 }
             }
 
+            bool groupTamingExists = this.Chair?.GroupTamingID.Count > 0;
+            Point frameOffset = Point.Empty;
+            if (IsChairBodyRelMoveEnabled())
+            {
+                var brm = this.Chair.GetBodyRelMove(Convert.ToInt32(this.GroupChair));
+                if (brm != null)
+                {
+                    frameOffset = new Point(this.Chair.SitRight ? -brm.X : brm.X, brm.Y);
+                }
+            }
+
             //根骨骼 作为角色原点
             Bone bodyRoot = new Bone("@root");
             bodyRoot.Position = Point.Empty;
@@ -1183,11 +1194,18 @@ namespace WzComparerR2.AvatarCommon
                 //骑宠骨骼
                 Bone tamingRoot = new Bone("@root2");
                 tamingRoot.Position = Point.Empty;
-                bool groupTamingExists = this.Chair?.GroupTamingID.Count > 0;
                 if (groupTamingNodes.Count > 0) CreateBone(tamingRoot, groupTamingNodes.ToArray(), groupTamingNode: true);
                 if (tamingNodes != null) CreateBone(tamingRoot, tamingNodes);
-                if (chairNodes.Count > 0) CreateBone(tamingRoot, chairNodes.ToArray(), effectNode: false, chairNode: true, groupTamingExists: groupTamingExists);
-                if (chairEffectNodes.Count > 0) CreateBone(tamingRoot, chairEffectNodes.ToArray(), effectNode: true, chairNode: true, groupTamingExists: groupTamingExists);
+
+                Bone chairRoot = new Bone("@chairRoot");
+                if (chairNodes.Count > 0) CreateBone(chairRoot, chairNodes.ToArray(), effectNode: false, chairNode: true, groupTamingExists: groupTamingExists);
+                if (chairEffectNodes.Count > 0) CreateBone(chairRoot, chairEffectNodes.ToArray(), effectNode: true, chairNode: true, groupTamingExists: groupTamingExists);
+
+                var chairParents = new Dictionary<Bone, Bone>();
+                foreach (var childBone in chairRoot.Children)
+                {
+                    chairParents.Add(childBone, bodyRoot.FindChild(childBone.Name));
+                }
 
                 //建立虚拟身体骨骼
                 Bone newRoot = new Bone("@rootAll");
@@ -1214,10 +1232,48 @@ namespace WzComparerR2.AvatarCommon
                     }
                 }
                 newRoot.Skins.AddRange(tamingRoot.Skins);
+
+                for (int i = chairRoot.Children.Count - 1; i >= 0; i--)
+                {
+                    var childBone = chairRoot.Children[i];
+                    Bone bone = chairParents[childBone];
+                    if (bone != null)
+                    {
+                        childBone.Parent = bone;
+                        childBone.Position = Point.Empty;
+                    }
+                    else
+                    {
+                        childBone.Parent = newRoot;
+                    }
+                }
+                newRoot.Skins.AddRange(chairRoot.Skins);
+
+                SetFrameOffset(newRoot, frameOffset);
                 return newRoot;
             }
 
+            SetFrameOffset(bodyRoot, frameOffset);
             return bodyRoot;
+        }
+
+        private bool IsChairBodyRelMoveEnabled()
+        {
+            return !this.ApplyBRM && (this.Chair?.Visible ?? false) && this.Chair.GroupTamingID.Count == 0
+                && this.Chair.Node.FindNodeByPath("info\\tamingMob").GetValueEx<int>(0) == 0
+                && this.Chair.Node.FindNodeByPath("info\\customChair\\self\\tamingMob").GetValueEx<int>(0) == 0;
+        }
+
+        private void SetFrameOffset(Bone bone, Point offset)
+        {
+            foreach (var skin in bone.Skins)
+            {
+                skin.FrameOffset = offset;
+            }
+            foreach (var child in bone.Children)
+            {
+                SetFrameOffset(child, offset);
+            }
         }
 
         private void SetBonePoperty(Bone bone, BoneGroup group, ActionFrame property)
@@ -1302,26 +1358,19 @@ namespace WzComparerR2.AvatarCommon
                     {
                         skin.ZIndex = linkPartNode.ParentNode.FindNodeByPath("z")?.GetValueEx<int?>(null) ?? -2;
                         var index = Convert.ToInt32(this.GroupChair);
-                        Wz_Vector brm = this.Chair?.GetBodyRelMove(index, isFixed);
+                        Wz_Vector brm = this.Chair?.GetBodyRelMove(index);
 
                         if (brm != null)
                         {
-                            bool finalApplyBrm = false;
-
-                            if ((pos == 3 || this.Chair.ForceAction || groupTamingExists) && !effectNode)
+                            if (!effectNode && this.Chair.ForceAction)
                             {
                                 pos = 3;
-                                finalApplyBrm = !groupTamingExists;
                             }
 
-                            if (this.ApplyBRM)
+                            if (!effectNode && !groupTamingExists && IsChairBodyRelMoveEnabled() && pos == 3)
                             {
-                                finalApplyBrm = !finalApplyBrm;
-                            }
-
-                            if (finalApplyBrm)
-                            {
-                                skin.Offset += (Size)new Point(-brm.X, -brm.Y);
+                                int offsetX = this.Chair.SitRight && isFixed ? brm.X : -brm.X;
+                                skin.Offset += (Size)new Point(offsetX, -brm.Y);
                             }
                         }
 
@@ -1813,6 +1862,7 @@ namespace WzComparerR2.AvatarCommon
                         }
                     }
 
+                    position.Offset(skin.FrameOffset);
                     layer.Bitmap = bmp;
                     layer.Position = position;
                     if (!string.IsNullOrEmpty(skin.Z))

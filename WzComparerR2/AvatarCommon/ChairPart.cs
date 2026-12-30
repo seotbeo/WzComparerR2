@@ -76,16 +76,14 @@ namespace WzComparerR2.AvatarCommon
             this.EffectNode = (this.ID / 10000 == 301) ? PluginBase.PluginManager.FindWz("Effect/ItemEff.img/" + this.ID) : this.EffectNode;
         }
 
-        public Wz_Vector GetBodyRelMove(int groupIndex, bool isFixedAni = false)
+        public Wz_Vector GetBodyRelMove(int groupIndex)
         {
             if (groupIndex >= 0 && groupIndex < this.GroupBodyRelMove.Count)
             {
                 Wz_Vector src = this.GroupBodyRelMove[groupIndex];
                 if (src != null)
                 {
-                    Wz_Vector ret = this.GroupBodyRelMove[groupIndex].Clone();
-                    if (this.SitRight && isFixedAni) ret.X *= -1;
-                    return ret;
+                    return src.Clone();
                 }
             }
             return null;

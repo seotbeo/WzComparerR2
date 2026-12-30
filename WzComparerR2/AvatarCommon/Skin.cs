@@ -11,6 +11,7 @@ namespace WzComparerR2.AvatarCommon
         public string Name { get; set; }
         public BitmapOrigin Image { get; set; }
         public Point Offset { get; set; }
+        public Point FrameOffset { get; set; }
         public string Z { get; set; }
         public int ZIndex { get; set; }
         public bool Flip { get; set; }
