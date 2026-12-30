@@ -533,50 +533,10 @@ namespace WzComparerR2.AvatarCommon
             part.LoadChairEffectNode();
             this.Chair = part;
 
-            SetGroupChairInfo(part);
-            SetCustomChairInfo(part);
+            part.LoadGroupChairInfo();
+            part.LoadCustomChairInfo();
 
             return part;
-        }
-
-        private void SetGroupChairInfo(ChairPart part)
-        {
-            part.GroupActionNode = GetGroupNode(part.Node);
-            part.GroupCount = CheckGroupChairCount(part.GroupActionNode);
-            part.LoadGroupTaming();
-        }
-
-        /// <summary>
-        /// 의자 아이템이 다인 의자인지 확인합니다.
-        /// </summary>
-        /// <returns>다인 의자의 정보가 담긴 Wz_Node. (sit 또는 mainUser)</returns>
-        private Wz_Node GetGroupNode(Wz_Node chairNode)
-        {
-            foreach (var child in chairNode.FindNodeByPath("info").Nodes ?? Enumerable.Empty<Wz_Node>())
-            {
-                if (Regex.Match(child.Text, "group", RegexOptions.IgnoreCase).Success)
-                {
-                    foreach (var groupNode in child.Nodes ?? Enumerable.Empty<Wz_Node>())
-                    {
-                        foreach (var dir in new[] { "sit", "mainUser" })
-                        {
-                            if (groupNode.Text.Contains(dir))
-                            {
-                                return groupNode;
-                            }
-                        }
-                    }
-                }
-            }
-            return null;
-        }
-
-        /// <summary>
-        /// 다인 의자의 최대 인원 수를 찾습니다.
-        /// </summary>
-        private int CheckGroupChairCount(Wz_Node groupNode)
-        {
-            return groupNode?.Nodes?.Count ?? 0;
         }
 
         /// <summary>
@@ -613,35 +573,6 @@ namespace WzComparerR2.AvatarCommon
                 else
                 {
                     this.Chair.GroupBodyRelMove.Add(brm);
-                }
-            }
-            return null;
-        }
-
-        private void SetCustomChairInfo(ChairPart part)
-        {
-            part.CustomChairInfoNode = GetCustomChairInfoNode(part.Node);
-            if (part.CustomChairInfoNode != null)
-            {
-                if (Enum.TryParse<CustomChairType>(part.CustomChairInfoNode?.FindNodeByPath("type").GetValueEx<string>(string.Empty), true, out var type))
-                {
-                    part.CustomChairType = type;
-                }
-                if (part.CustomChairType == CustomChairType.ScaleAvatarChair)
-                {
-                    part.CustomChairAvatarScale = part.CustomChairInfoNode.FindNodeByPath("scaleAvatar\\scale").GetValueEx<int>(100);
-                }
-            }
-            part.LoadGroupTaming();
-        }
-
-        private Wz_Node GetCustomChairInfoNode(Wz_Node chairNode)
-        {
-            foreach (var child in chairNode.FindNodeByPath("info").Nodes ?? Enumerable.Empty<Wz_Node>())
-            {
-                if (string.Equals(child.Text, "customChair", StringComparison.OrdinalIgnoreCase))
-                {
-                    return child;
                 }
             }
             return null;
@@ -1731,7 +1662,7 @@ namespace WzComparerR2.AvatarCommon
 
         public BitmapOrigin DrawFrame(Bone bone)
         {
-            var bmpLayers = this.CreateFrameLayers(bone);
+            var bmpLayers = this.CreateFrameLayers(bone, out var temporaryBitmaps);
             //计算最大图像范围
             Rectangle rect = Rectangle.Empty;
             foreach (var layer in bmpLayers)
@@ -1743,6 +1674,10 @@ namespace WzComparerR2.AvatarCommon
 
             if (rect.IsEmpty)
             {
+                foreach (var bitmap in temporaryBitmaps)
+                {
+                    bitmap.Dispose();
+                }
                 return new BitmapOrigin();
             }
 
@@ -1756,13 +1691,30 @@ namespace WzComparerR2.AvatarCommon
 
             g.Dispose();
 
+            foreach (var bitmap in temporaryBitmaps)
+            {
+                bitmap.Dispose();
+            }
             return new BitmapOrigin(bmp, -rect.X, -rect.Y);
         }
 
         public BitmapOrigin[] CreateFrameLayers(Bone bone)
         {
-            List<AvatarLayer> layers = GenerateLayer(bone);
+            return this.CreateFrameLayers(bone, out _);
+        }
+
+        private BitmapOrigin[] CreateFrameLayers(Bone bone, out List<Bitmap> temporaryBitmaps)
+        {
+            temporaryBitmaps = new List<Bitmap>();
+            List<AvatarLayer> layers = GenerateLayer(bone, temporaryBitmaps);
             layers.Sort((l0, l1) => l1.ZIndex.CompareTo(l0.ZIndex));
+
+            var mirrorLayers = layers.Where(layer => layer.MirrorLayer != null).Select(layer => layer.MirrorLayer).ToList();
+            if (mirrorLayers.Count > 0)
+            {
+                int index = layers.FindLastIndex(layer => layer.ZIndex >= this.ZMap.Count + 1) + 1; // 거울 캐릭터는 원본 캐릭터보다 뒤에
+                layers.InsertRange(index, mirrorLayers);
+            }
 
             var bmpLayers = new BitmapOrigin[layers.Count];
             for (int i = 0; i < bmpLayers.Length; i++)
@@ -1800,7 +1752,7 @@ namespace WzComparerR2.AvatarCommon
             src.UnlockBits(pxData1);
         }
 
-        private List<AvatarLayer> GenerateLayer(Bone bone)
+        private List<AvatarLayer> GenerateLayer(Bone bone, List<Bitmap> temporaryBitmaps)
         {
             var layers = new List<AvatarLayer>();
 
@@ -1816,6 +1768,7 @@ namespace WzComparerR2.AvatarCommon
                 }
             }
 
+            bool mirrorChair = (this.Chair?.Visible ?? false) && this.Chair.CustomChairType == CustomChairType.MirrorChair;
             Action<Bone, Point> func = null;
             func = (parent, pos) =>
             {
@@ -1841,6 +1794,7 @@ namespace WzComparerR2.AvatarCommon
                         {
                             if (bmp2 != null)
                             {
+                                temporaryBitmaps.Add(bmp2);
                                 bmp = bmp2;
                             }
                             position = rect2.Location;
@@ -1856,6 +1810,7 @@ namespace WzComparerR2.AvatarCommon
                         {
                             if (bmp2 != null)
                             {
+                                temporaryBitmaps.Add(bmp2);
                                 bmp = bmp2;
                             }
                             position = rect2.Location;
@@ -1878,6 +1833,22 @@ namespace WzComparerR2.AvatarCommon
                         layer.ZIndex = (skin.ZIndex < 0) ? (this.ZMap.Count - skin.ZIndex) : (-1 - skin.ZIndex);
                     }
                     layers.Add(layer);
+
+                    if (mirrorChair && parent.Group == BoneGroup.Character)
+                    {
+                        var sourcePosition = new Point(position.X - skin.FrameOffset.X, position.Y - skin.FrameOffset.Y);
+                        if (RotateFlipImage(bmp, new Rectangle(sourcePosition, bmp.Size), true, 0, Point.Empty, rootPos, out var mirrorBitmap, out var mirrorRect))
+                        {
+                            temporaryBitmaps.Add(mirrorBitmap);
+                            mirrorRect.Offset(this.Chair.MirrorAvatarPosition);
+                            layer.MirrorLayer = new AvatarLayer
+                            {
+                                Bitmap = mirrorBitmap,
+                                Position = mirrorRect.Location,
+                                ZIndex = layer.ZIndex
+                            };
+                        }
+                    }
                 }
 
                 foreach (var child in parent.Children)
@@ -2818,6 +2789,7 @@ namespace WzComparerR2.AvatarCommon
             public Bitmap Bitmap { get; set; }
             public Point Position { get; set; }
             public int ZIndex { get; set; }
+            public AvatarLayer MirrorLayer { get; set; }
         }
 
         private struct Matrix
