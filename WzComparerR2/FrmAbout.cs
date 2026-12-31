@@ -28,6 +28,17 @@ namespace WzComparerR2
             this.lblFileVer.Text = GetFileVersion().ToString();
             this.lblCopyright.Text = GetAsmCopyright().ToString();
             GetPluginInfo();
+            using (var stream = typeof(FrmAbout).Assembly.GetManifestResourceStream("WzComparerR2.LICENSE"))
+            using (var reader = new System.IO.StreamReader(stream, Encoding.UTF8))
+            {
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    Node node = new Node(string.IsNullOrEmpty(line) ? " " : line);
+                    node.Cells[0].StyleNormal = this.licenseStyle;
+                    this.advTreeLicense.Nodes.Add(node);
+                }
+            }
         }
 
         private Version GetAsmVersion()
@@ -54,7 +65,7 @@ namespace WzComparerR2
 
             foreach (var contribution in new[]
             {
-                Tuple.Create("[KMS] 각종 기능 추가, 최종 번역", "박현민"),
+                Tuple.Create("[KMS] 각종 기능 추가, 최종 번역", "@KENNYSOFT"),
                 Tuple.Create("[KMS] 각종 기능 추가", "섣버@seotbeo"),
                 Tuple.Create("[KMS] 각종 기능 추가(GMS)", "@PirateIzzy"),
                 Tuple.Create("[KMS] 각종 기능 추가(JMS/TMS)", "@HikariCalyx"),
@@ -86,6 +97,8 @@ namespace WzComparerR2
                 this.advTree1.Nodes.Add(node);
             }
 
+            AddLine();
+
             if (PluginBase.PluginManager.LoadedPlugins.Count > 0)
             {
                 foreach (var plugin in PluginBase.PluginManager.LoadedPlugins)
@@ -104,12 +117,30 @@ namespace WzComparerR2
                 Node node = new Node(nodeTxt);
                 this.advTree1.Nodes.Add(node);
             }
+            
+            AddLine();
 
             {
-                var NANUMGOTHIC_SOURCEINFO = "\r\n이 프로그램 일부에는 네이버에서 제공한 나눔글꼴이 적용되어 있습니다.\r\n";
+                var NANUMGOTHIC_SOURCEINFO = "이 프로그램 일부에는 네이버에서 제공한 나눔글꼴이 적용되어 있습니다.";
                 Node node = new Node(NANUMGOTHIC_SOURCEINFO);
                 this.advTree1.Nodes.Add(node);
             }
+
+            {
+                var RESOURCENX_SOURCEINFO = "이 프로그램 일부에 사용된 리소스의 저작권은 NEXON Korea에 있습니다.";
+                Node node = new Node(RESOURCENX_SOURCEINFO);
+                this.advTree1.Nodes.Add(node);
+            }
+
+            foreach (Node node in this.advTree1.Nodes)
+            {
+                node.Cells[0].StyleNormal = this.elementStyle1;
+            }
+        }
+
+        private void AddLine()
+        {
+            this.advTree1.Nodes.Add(new Node());
         }
 
         private T GetAsmAttr<T>()
