@@ -33,9 +33,73 @@ namespace WzComparerR2.AvatarCommon
         public Point MirrorAvatarPosition { get; set; }
 
         public Wz_Node RandomChairInfoNode { get; private set; }
-        public IEnumerable<Wz_Node> RandomChairNodes => (this.RandomChairInfoNode?.Nodes ?? Enumerable.Empty<Wz_Node>()).Where(node => int.TryParse(node.Text, out _)).OrderBy(node => int.Parse(node.Text));
+        public IEnumerable<Wz_Node> RandomChairNodes
+        {
+            get
+            {
+                return (this.RandomChairInfoNode?.Nodes ?? Enumerable.Empty<Wz_Node>()).Where(node => int.TryParse(node.Text, out _)).OrderBy(node => int.Parse(node.Text));
+            }
+        }
         public string RandomChair { get; set; }
-        public Wz_Node RandomChairNode => this.RandomChairInfoNode?.FindNodeByPath(this.RandomChair ?? string.Empty).ResolveUol();
+        public bool IsRandomEffectChair
+        {
+            get
+            {
+                return this.CustomChairType == CustomChairType.RandomEffectChair || this.CustomChairType == CustomChairType.RandomEffectBGMChair;
+            }
+        }
+        public IEnumerable<string> RandomChairKeys
+        {
+            get
+            {
+                if (this.IsRandomEffectChair)
+                {
+                    return this.Node.Nodes.Where(node => node.Text.StartsWith("randEffect") && int.TryParse(node.Text.Substring(10), out _))
+                        .Select(node => node.Text.Substring(10))
+                        .Concat(new[] { "0" })
+                        .Distinct()
+                        .OrderBy(key => int.Parse(key));
+                }
+                return this.RandomChairNodes.Select(node => node.Text);
+            }
+        }
+        public Wz_Node ChairEffectNode
+        {
+            get
+            {
+                if (this.IsRandomEffectChair)
+                {
+                    if (this.RandomChair == "0")
+                    {
+                        return this.Node;
+                    }
+                    return this.Node.FindNodeByPath("randEffect" + this.RandomChair).ResolveUol();
+                }
+                return this.Node;
+            }
+        }
+        public Wz_Node RandomChairNode
+        {
+            get
+            {
+                if (this.CustomChairType == CustomChairType.RandomChair)
+                {
+                    return this.RandomChairInfoNode?.FindNodeByPath(this.RandomChair ?? string.Empty).ResolveUol();
+                }
+                return null;
+            }
+        }
+        public string RandomChairFace
+        {
+            get
+            {
+                if (this.IsRandomEffectChair)
+                {
+                    return this.Node.FindNodeByPath("info\\randEffect\\" + this.RandomChair + "\\face").GetValueEx<string>(null);
+                }
+                return null;
+            }
+        }
 
         public bool ForceAction { get; set; }
         public bool SitRight { get; private set; }
@@ -128,6 +192,16 @@ namespace WzComparerR2.AvatarCommon
                         this.MirrorAvatarPosition = new Point(x, y);
                         break;
 
+                    case CustomChairType.RandomEffectChair:
+                    case CustomChairType.RandomEffectBGMChair:
+                        this.RandomChair = this.RandomChairKeys.FirstOrDefault();
+                        break;
+
+                    case CustomChairType.RandomTamingMobChair:
+                        this.RandomChairInfoNode = this.Node.FindNodeByPath("info\\tamingMob").ResolveUol();
+                        this.RandomChair = this.RandomChairKeys.FirstOrDefault();
+                        break;
+
                     case CustomChairType.RandomChair:
                         this.RandomChairInfoNode = this.CustomChairInfoNode.FindNodeByPath("randomChairInfo").ResolveUol();
                         this.RandomChair = this.RandomChairNodes.FirstOrDefault()?.Text;
@@ -178,6 +252,15 @@ namespace WzComparerR2.AvatarCommon
 
         public Wz_Vector GetBodyRelMove(int groupIndex)
         {
+            if (this.IsRandomEffectChair)
+            {
+                Wz_Node randomEffectNode = this.Node.FindNodeByPath("info\\randEffect\\" + this.RandomChair).ResolveUol();
+                Wz_Vector randomBrm = randomEffectNode?.FindNodeByPath("bodyRelMove").GetValueEx<Wz_Vector>(null);
+                if (randomBrm != null)
+                {
+                    return randomBrm.Clone();
+                }
+            }
             if (groupIndex >= 0 && groupIndex < this.GroupBodyRelMove.Count)
             {
                 Wz_Vector src = this.GroupBodyRelMove[groupIndex];
@@ -217,6 +300,10 @@ namespace WzComparerR2.AvatarCommon
         PopButtonChair,
         PopChair,
         RandomChair,
+        RandomBGMChair,
+        RandomEffectChair,
+        RandomEffectBGMChair,
+        RandomTamingMobChair,
         RollingHouseChair,
         RotatedSleepingBagChair,
         ScaleAvatarChair,

@@ -257,7 +257,7 @@ namespace WzComparerR2.AvatarCommon
                 this.EffectActions[IndexChairLayer2].Clear();
                 this.EffectActions[IndexRandomChairLayer1].Clear();
                 this.EffectActions[IndexRandomChairLayer2].Clear();
-                var chairNode = this.Parts[i]?.Node;
+                var chairNode = this.Chair?.ChairEffectNode;
                 Load2LayerEffectActions(chairNode, new[] { "effect", "effect2" }, new[] { IndexChairLayer1, IndexChairLayer2 }, true);
                 Load2LayerEffectActions(this.Chair?.RandomChairNode, new[] { "effect", "effect2" }, new[] { IndexRandomChairLayer1, IndexRandomChairLayer2 }, true);
             }
@@ -790,12 +790,12 @@ namespace WzComparerR2.AvatarCommon
             switch (partIndex)
             {
                 case IndexChairLayer1:
-                    effNode = this.Chair?.Node;
+                    effNode = this.Chair?.ChairEffectNode;
                     partIndex = IndexChairLayer1;
                     forceAction = "effect";
                     break;
                 case IndexChairLayer2:
-                    effNode = this.Chair?.Node;
+                    effNode = this.Chair?.ChairEffectNode;
                     partIndex = IndexChairLayer1;
                     forceAction = "effect2";
                     break;
@@ -1032,10 +1032,10 @@ namespace WzComparerR2.AvatarCommon
                             switch (i)
                             {
                                 case IndexChairLayer1:
-                                    effectAction = GetEffectFrame("effect", effectFrames[i], i, this.Chair?.Node);
+                                    effectAction = GetEffectFrame("effect", effectFrames[i], i, this.Chair?.ChairEffectNode);
                                     break;
                                 case IndexChairLayer2:
-                                    effectAction = GetEffectFrame("effect2", effectFrames[i], i, this.Chair?.Node);
+                                    effectAction = GetEffectFrame("effect2", effectFrames[i], i, this.Chair?.ChairEffectNode);
                                     break;
                                 case IndexChairEffectLayer1:
                                     effectAction = GetEffectFrame(this.GroupChair, effectFrames[i], i, this.Chair?.EffectNode?.FindNodeByPath("0"));
@@ -1091,9 +1091,9 @@ namespace WzComparerR2.AvatarCommon
                     switch (i)
                     {
                         case IndexChairLayer1:
-                            tmpNode = LinkEffectParts(effectActions[i], this.Chair.Node, this.Chair.Visible, curPart, applyAvatarScale: false);
+                            tmpNode = LinkEffectParts(effectActions[i], this.Chair.ChairEffectNode, this.Chair.Visible, curPart, applyAvatarScale: false);
                             chairNodes.AddRange(tmpNode);
-                            tmpNode = LinkEffectParts(effectActions[IndexChairLayer2], this.Chair.Node, this.Chair.Visible, curPart, applyAvatarScale: false);
+                            tmpNode = LinkEffectParts(effectActions[IndexChairLayer2], this.Chair.ChairEffectNode, this.Chair.Visible, curPart, applyAvatarScale: false);
                             chairNodes.AddRange(tmpNode);
 
                             tmpNode = LinkEffectParts(effectActions[IndexChairEffectLayer1], this.Chair.EffectNode?.FindNodeByPath("0"), this.Chair.Visible && this.Chair.EffectVisible, curPart, applyAvatarScale: false);
