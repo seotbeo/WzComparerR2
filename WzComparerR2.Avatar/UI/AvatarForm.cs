@@ -326,6 +326,8 @@ namespace WzComparerR2.Avatar.UI
             this.avatar.RemoveChairPart();
             this.cmbGroupChair.Items.Clear();
             this.cmbGroupChair.Enabled = false;
+            this.cmbRandomChair.Items.Clear();
+            this.cmbRandomChair.Enabled = false;
         }
 
         /// <summary>
@@ -419,6 +421,7 @@ namespace WzComparerR2.Avatar.UI
             }
             else if (part == avatar.Chair)
             {
+                FillRandomChair();
                 SetChairDefault();
             }
             else if (part == avatar.Weapon) //同步武器类型
@@ -545,7 +548,7 @@ namespace WzComparerR2.Avatar.UI
                 return;
             }
 
-            string actionTag = string.Format("{0}:{1},{2}:{3},{4}:{5},{6},{7},{8},{9},{10},{11},{12},{13},{14},{15}:{16}:{17}",
+            string actionTag = string.Format("{0}:{1},{2}:{3},{4}:{5},{6},{7},{8},{9},{10},{11},{12},{13},{14},{15},{16}:{17}:{18}",
                 this.avatar.ActionName,
                 bodyFrame,
                 this.avatar.EmotionName,
@@ -561,6 +564,7 @@ namespace WzComparerR2.Avatar.UI
                 this.avatar.WeaponType,
                 this.avatar.WeaponIndex,
                 this.avatar.GroupChair,
+                this.avatar.Chair?.RandomChair,
                 this.avatar.CustomOriginString,
                 string.Join("_", effectFrames),
                 string.Join("_", this.avatar.EffectVisibles));
@@ -918,6 +922,12 @@ namespace WzComparerR2.Avatar.UI
         /// </summary>
         private void FillAvatarParts()
         {
+            if (this.avatar.Chair == null)
+            {
+                this.cmbRandomChair.Items.Clear();
+                this.cmbRandomChair.Enabled = false;
+            }
+
             itemPanel1.BeginUpdate();
             itemPanel1.Items.Clear();
             foreach (var part in avatar.Parts)
@@ -1760,6 +1770,44 @@ namespace WzComparerR2.Avatar.UI
             UpdateDisplay();
         }
 
+        private void FillRandomChair()
+        {
+            this.cmbRandomChair.Items.Clear();
+            var chair = this.avatar.Chair;
+            foreach (var node in chair?.RandomChairNodes ?? Enumerable.Empty<Wz_Node>())
+            {
+                this.cmbRandomChair.Items.Add(new ComboItem(node.Text) { Tag = node.Text });
+            }
+            this.cmbRandomChair.Enabled = this.cmbRandomChair.Items.Count > 0;
+            if (this.cmbRandomChair.Enabled)
+            {
+                this.cmbRandomChair.SelectedIndex = 0;
+            }
+        }
+
+        private void cmbRandomChair_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (this.avatar.Chair == null || this.cmbRandomChair.SelectedItem is not ComboItem item) return;
+            string key = item.Tag as string;
+            if (this.avatar.Chair.RandomChair == key) return;
+
+            this.SuspendUpdateDisplay();
+            this.avatar.Chair.RandomChair = key;
+            this.updatingActionEffect = true;
+            this.avatar.LoadEffects(AvatarCanvas.IndexChairLayer1);
+            foreach (int i in new[] { AvatarCanvas.IndexRandomChairLayer1, AvatarCanvas.IndexRandomChairLayer2 })
+            {
+                FillComboItems(this.cmbActionEffects[i], this.avatar.EffectActions[i]);
+                var actionItem = this.cmbActionEffects[i].SelectedItem as ComboItem;
+                FillComboItems(this.cmbEffectFrames[i], actionItem == null ? Enumerable.Empty<ActionFrame>() : this.avatar.GetEffectFrames(actionItem.Text, i));
+            }
+            this.updatingActionEffect = false;
+            setChairDelay(true);
+            SyncTamingEffect();
+            this.ResumeUpdateDisplay();
+            UpdateDisplay();
+        }
+
         private void cmbGroupChair_SelectedIndexChanged(object sender, EventArgs e)
         {
             this.SuspendUpdateDisplay();
@@ -1832,7 +1880,8 @@ namespace WzComparerR2.Avatar.UI
                 for (int i = 0; i < this.animator.EffectDelay.Length; i++)
                 {
                     if (i == AvatarCanvas.IndexChairLayer1 || i == AvatarCanvas.IndexChairLayer2
-                        || i == AvatarCanvas.IndexChairEffectLayer1 || i == AvatarCanvas.IndexChairEffectLayer2)
+                        || i == AvatarCanvas.IndexChairEffectLayer1 || i == AvatarCanvas.IndexChairEffectLayer2
+                        || i == AvatarCanvas.IndexRandomChairLayer1 || i == AvatarCanvas.IndexRandomChairLayer2)
                         continue;
 
                     this.animator.EffectDelay[i] = -1;
@@ -1846,7 +1895,8 @@ namespace WzComparerR2.Avatar.UI
                     for (int i = 0; i < effectFrame.Length; i++)
                     {
                         if (i == AvatarCanvas.IndexChairLayer1 || i == AvatarCanvas.IndexChairLayer2
-                            || i == AvatarCanvas.IndexChairEffectLayer1 || i == AvatarCanvas.IndexChairEffectLayer2)
+                            || i == AvatarCanvas.IndexChairEffectLayer1 || i == AvatarCanvas.IndexChairEffectLayer2
+                            || i == AvatarCanvas.IndexRandomChairLayer1 || i == AvatarCanvas.IndexRandomChairLayer2)
                             continue;
 
                         if (effectFrame[i]?.AbsoluteDelay > 0)
@@ -1860,7 +1910,7 @@ namespace WzComparerR2.Avatar.UI
 
         public void setChairDelay(bool init = false)
         {
-            var index = new[] { AvatarCanvas.IndexChairLayer1, AvatarCanvas.IndexChairLayer2, AvatarCanvas.IndexChairEffectLayer1, AvatarCanvas.IndexChairEffectLayer2 };
+            var index = new[] { AvatarCanvas.IndexChairLayer1, AvatarCanvas.IndexChairLayer2, AvatarCanvas.IndexChairEffectLayer1, AvatarCanvas.IndexChairEffectLayer2, AvatarCanvas.IndexRandomChairLayer1, AvatarCanvas.IndexRandomChairLayer2 };
 
             if (init)
             {
@@ -1898,7 +1948,8 @@ namespace WzComparerR2.Avatar.UI
             for (int i = 0; i < cmbEffectFrames.Length; i++)
             {
                 if (i == AvatarCanvas.IndexChairLayer1 || i == AvatarCanvas.IndexChairLayer2
-                    || i == AvatarCanvas.IndexChairEffectLayer1 || i == AvatarCanvas.IndexChairEffectLayer2)
+                    || i == AvatarCanvas.IndexChairEffectLayer1 || i == AvatarCanvas.IndexChairEffectLayer2
+                    || i == AvatarCanvas.IndexRandomChairLayer1 || i == AvatarCanvas.IndexRandomChairLayer2)
                     continue;
 
                 if (this.cmbEffectFrames[i].Items.Count > 0)
@@ -1915,7 +1966,7 @@ namespace WzComparerR2.Avatar.UI
         /// </summary>
         private void SyncTamingEffect()
         {
-            var index = new[] { AvatarCanvas.IndexChairLayer1, AvatarCanvas.IndexChairLayer2, AvatarCanvas.IndexChairEffectLayer1, AvatarCanvas.IndexChairEffectLayer2 };
+            var index = new[] { AvatarCanvas.IndexChairLayer1, AvatarCanvas.IndexChairLayer2, AvatarCanvas.IndexChairEffectLayer1, AvatarCanvas.IndexChairEffectLayer2, AvatarCanvas.IndexRandomChairLayer1, AvatarCanvas.IndexRandomChairLayer2 };
 
             if (this.cmbTamingFrame.Items.Count > 0)
             {
@@ -3163,7 +3214,7 @@ namespace WzComparerR2.Avatar.UI
                             {
                                 removeTamingPart = false;
 
-                                this.avatar.RemoveChairPart();
+                                RemoveChairPart();
                                 var part = this.avatar.AddTamingPart(tamingMobNode, BitmapOrigin.CreateFromNode(tamingMobNode.FindNodeByPath("info\\icon"), PluginBase.PluginManager.FindWz), tamingMobID, false, brm);
                                 if (m.Groups["prism"].Success)
                                 {

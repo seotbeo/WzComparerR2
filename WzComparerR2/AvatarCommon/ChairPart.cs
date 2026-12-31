@@ -24,10 +24,19 @@ namespace WzComparerR2.AvatarCommon
         public int GroupCount { get; set; }
         public List<int> GroupTamingID { get; set; }
         public List<Wz_Vector> GroupBodyRelMove { get; set; }
+
         public Wz_Node CustomChairInfoNode { get; set; }
         public CustomChairType CustomChairType { get; set; }
+
         public int CustomChairAvatarScale { get; set; }
+
         public Point MirrorAvatarPosition { get; set; }
+
+        public Wz_Node RandomChairInfoNode { get; private set; }
+        public IEnumerable<Wz_Node> RandomChairNodes => (this.RandomChairInfoNode?.Nodes ?? Enumerable.Empty<Wz_Node>()).Where(node => int.TryParse(node.Text, out _)).OrderBy(node => int.Parse(node.Text));
+        public string RandomChair { get; set; }
+        public Wz_Node RandomChairNode => this.RandomChairInfoNode?.FindNodeByPath(this.RandomChair ?? string.Empty).ResolveUol();
+
         public bool ForceAction { get; set; }
         public bool SitRight { get; private set; }
 
@@ -117,6 +126,11 @@ namespace WzComparerR2.AvatarCommon
                         int x = this.CustomChairInfoNode.FindNodeByPath("mirrorChairInfo\\avatarPosX").GetValueEx<int>(0);
                         int y = this.CustomChairInfoNode.FindNodeByPath("mirrorChairInfo\\avatarPosY").GetValueEx<int>(0);
                         this.MirrorAvatarPosition = new Point(x, y);
+                        break;
+
+                    case CustomChairType.RandomChair:
+                        this.RandomChairInfoNode = this.CustomChairInfoNode.FindNodeByPath("randomChairInfo").ResolveUol();
+                        this.RandomChair = this.RandomChairNodes.FirstOrDefault()?.Text;
                         break;
                 }
             }

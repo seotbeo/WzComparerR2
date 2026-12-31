@@ -10,7 +10,7 @@ namespace WzComparerR2.AvatarCommon
     public class AvatarFrameData
     {
         public AvatarFrameData(Wz_Node frameNode, Wz_Node mixFrameNode, int mixRatio, AvatarPart part,
-            Dictionary<string, string> customOriginMap = null, bool isBodyPart = false, bool applyAvatarScale = true)
+            Dictionary<string, string> customOriginMap = null, bool isBodyPart = false, bool applyAvatarScale = true, int defaultPos = 0)
         {
             this.FrameNode = frameNode;
             this.MixFrameNode = mixFrameNode;
@@ -18,6 +18,7 @@ namespace WzComparerR2.AvatarCommon
             this.Part = part;
             this.IsBodyPart = isBodyPart;
             this.ApplyAvatarScale = applyAvatarScale;
+            this.DefaultPos = defaultPos;
         }
 
         public AvatarPart Part { get; private set; }
@@ -27,6 +28,7 @@ namespace WzComparerR2.AvatarCommon
         public PrismDataCollection PrismData { get { return this.Part?.PrismData ?? new PrismDataCollection(); } }
         public bool IsBodyPart { get; private set; }
         public bool ApplyAvatarScale { get; private set; }
+        public int DefaultPos { get; private set; }
         public Dictionary<string, string> CustomOriginMap { get { return this.Part?.CustomOriginMap ?? new(); } }
     }
 }

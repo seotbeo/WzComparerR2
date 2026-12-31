@@ -64,6 +64,8 @@
             this.labelX5 = new DevComponents.DotNetBar.LabelX();
             this.labelX6 = new DevComponents.DotNetBar.LabelX();
             this.cmbGroupChair = new DevComponents.DotNetBar.Controls.ComboBoxEx();
+            this.labelXRandomChair = new DevComponents.DotNetBar.LabelX();
+            this.cmbRandomChair = new DevComponents.DotNetBar.Controls.ComboBoxEx();
             this.btnBodyFloating = new DevComponents.DotNetBar.ButtonX();
             this.labelXCustomOrigin = new DevComponents.DotNetBar.LabelX();
             this.labelXCustomOriginX = new DevComponents.DotNetBar.LabelX();
@@ -285,6 +287,8 @@
             this.panelDockContainer2.Controls.Add(this.labelX5);
             this.panelDockContainer2.Controls.Add(this.labelX6);
             this.panelDockContainer2.Controls.Add(this.cmbGroupChair);
+            this.panelDockContainer2.Controls.Add(this.labelXRandomChair);
+            this.panelDockContainer2.Controls.Add(this.cmbRandomChair);
             this.panelDockContainer2.Controls.Add(this.btnBodyFloating);
             this.panelDockContainer2.Controls.Add(this.labelXCustomOrigin);
             this.panelDockContainer2.Controls.Add(this.labelXCustomOriginX);
@@ -723,6 +727,34 @@
             this.cmbGroupChair.Enabled = false;
             this.cmbGroupChair.SelectedIndexChanged += new System.EventHandler(this.cmbGroupChair_SelectedIndexChanged);
             // 
+            // labelXRandomChair
+            //
+            this.labelXRandomChair.AutoSize = true;
+            this.labelXRandomChair.BackColor = System.Drawing.Color.Transparent;
+            this.labelXRandomChair.BackgroundStyle.CornerType = DevComponents.DotNetBar.eCornerType.Square;
+            this.labelXRandomChair.Location = new System.Drawing.Point(126, 183);
+            this.labelXRandomChair.Name = "labelXRandomChair";
+            this.labelXRandomChair.Size = new System.Drawing.Size(60, 18);
+            this.labelXRandomChair.Style = DevComponents.DotNetBar.eDotNetBarStyle.StyleManagerControlled;
+            this.labelXRandomChair.TabIndex = 19;
+            this.labelXRandomChair.Text = "랜덤 의자";
+            //
+            // cmbRandomChair
+            //
+            this.cmbRandomChair.DisplayMember = "Text";
+            this.cmbRandomChair.DrawMode = System.Windows.Forms.DrawMode.OwnerDrawFixed;
+            this.cmbRandomChair.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.cmbRandomChair.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.cmbRandomChair.FormattingEnabled = true;
+            this.cmbRandomChair.ItemHeight = 15;
+            this.cmbRandomChair.Location = new System.Drawing.Point(193, 181);
+            this.cmbRandomChair.Name = "cmbRandomChair";
+            this.cmbRandomChair.Size = new System.Drawing.Size(50, 21);
+            this.cmbRandomChair.Style = DevComponents.DotNetBar.eDotNetBarStyle.StyleManagerControlled;
+            this.cmbRandomChair.TabIndex = 20;
+            this.cmbRandomChair.Enabled = false;
+            this.cmbRandomChair.SelectedIndexChanged += new System.EventHandler(this.cmbRandomChair_SelectedIndexChanged);
+            //
             // labelXCustomOrigin
             // 
             this.labelXCustomOrigin.AutoSize = true;
@@ -1156,6 +1188,8 @@
         private DevComponents.DotNetBar.ColorPickerDropDown colorPickerAvatarBackground;
         private DevComponents.DotNetBar.LabelX labelX6;
         private DevComponents.DotNetBar.Controls.ComboBoxEx cmbGroupChair;
+        private DevComponents.DotNetBar.LabelX labelXRandomChair;
+        private DevComponents.DotNetBar.Controls.ComboBoxEx cmbRandomChair;
         private DevComponents.DotNetBar.ButtonX btnBodyFloating;
         private DevComponents.DotNetBar.LabelX labelXCustomOrigin;
         private DevComponents.DotNetBar.LabelX labelXCustomOriginX;
